@@ -11,6 +11,7 @@ Hosted on **Vercel** + **Neon**. Deploy = push to `main`.
 2. **`ARCHITECTURE_PROPOSAL.md`** — system design, stack, hosting, auth (decisions + rationale).
 3. **`SPRINT_PLAN.md`** — one-sprint agile plan: agent roster, backlog, timeline, DoD.
 4. **`DEPLOYMENT.md`** — deploy/ops runbook: setup, updates, rollback, migrations, data pull.
+5. **`PRODUCT_BACKLOG.md`** — post–Phase-1, pull-when-needed epics: returning-customer recognition, reviews + star ratings, audio testimonials (KZ/RU/ENG), Trending/Hot labels, "try something new" suggestions.
 
 > Technical Spec v2.1 (authoritative for *what* — schema/routes/copy) is referenced throughout but lives outside this repo; add it before starting build Step 1.
 

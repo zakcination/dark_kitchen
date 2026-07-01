@@ -52,3 +52,7 @@ next-env.d.ts
 
 # keep the env template despite .env*
 !.env.example
+
+# Heavy local assets — optimized versions live in public/menu/
+/src/imgs/
+/reference/

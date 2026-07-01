@@ -4,27 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatPrice } from "@/lib/format";
 import type { KitchenData } from "@/lib/kitchen";
+import { StatusSlider, stageOf, type SliderStatus } from "./StatusSlider";
 
 type Order = KitchenData["orders"][number];
 type Status = Order["status"];
 type Modifier = { groupId: string; label: string; priceDelta: number };
-
-// Forward flow (§6.6). Each step maps to the next status + the Russian action label.
-const NEXT: Partial<Record<Status, { status: Status; label: string }>> = {
-  NEW: { status: "ACCEPTED", label: "Принять" },
-  ACCEPTED: { status: "COOKING", label: "Готовить" },
-  COOKING: { status: "READY", label: "Готово" },
-  READY: { status: "DELIVERED", label: "Выдан" },
-};
-
-const STATUS_BADGE: Record<Status, { label: string; cls: string }> = {
-  NEW: { label: "Новый", cls: "bg-blue-50 text-blue-700" },
-  ACCEPTED: { label: "Принят", cls: "bg-amber-50 text-amber-700" },
-  COOKING: { label: "Готовится", cls: "bg-orange-50 text-orange-700" },
-  READY: { label: "Готов", cls: "bg-green-50 text-green-700" },
-  DELIVERED: { label: "Выдан", cls: "bg-zinc-100 text-zinc-500" },
-  CANCELLED: { label: "Отменён", cls: "bg-zinc-100 text-zinc-400 line-through" },
-};
 
 export function KitchenBoard({ data }: { data: KitchenData }) {
   const router = useRouter();
@@ -34,6 +18,12 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Select mode for clearing draft/test orders.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   async function setStatus(id: string, status: Status) {
     setPendingId(id);
@@ -77,37 +67,95 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
     }
   }
 
+  function toggleSelect(id: string) {
+    setConfirming(false);
+    setSelected((prev) => {
+      const n = new Set(prev);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+
+  function exitSelectMode() {
+    setSelecting(false);
+    setSelected(new Set());
+    setConfirming(false);
+  }
+
+  async function deleteSelected() {
+    if (selected.size === 0) return;
+    if (!confirming) {
+      setConfirming(true); // first tap arms, second tap deletes
+      return;
+    }
+    setDeleting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/orders/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [...selected] }),
+      });
+      if (!res.ok) {
+        setError("Не удалось удалить заказы.");
+        return;
+      }
+      exitSelectMode();
+      router.refresh();
+    } catch {
+      setError("Сеть недоступна. Попробуйте ещё раз.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const loadCls =
     load === "full"
-      ? "bg-red-50 text-red-700"
+      ? "bg-coral-soft text-coral"
       : load === "approaching"
-        ? "bg-amber-50 text-amber-700"
-        : "bg-zinc-100 text-zinc-600";
+        ? "bg-amber-soft text-amber"
+        : "bg-white text-muted";
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 py-6 pb-24">
+    <main className="mx-auto w-full max-w-2xl px-4 py-6 pb-32">
       <header className="space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">Кухня</h1>
-          <span className={`rounded-full px-3 py-1 text-sm font-medium tabular-nums ${loadCls}`}>
-            Сегодня: {ordersToday} / {cap}
-          </span>
+          <h1 className="text-2xl font-extrabold tracking-tight">Кухня</h1>
+          <div className="flex items-center gap-2">
+            {orders.length > 0 && (
+              <button
+                type="button"
+                onClick={() => (selecting ? exitSelectMode() : setSelecting(true))}
+                className={`rounded-full px-3 py-1.5 text-sm font-bold transition-colors ${
+                  selecting ? "bg-foreground text-white" : "bg-white text-muted shadow-soft"
+                }`}
+              >
+                {selecting ? "Готово" : "Выбрать"}
+              </button>
+            )}
+            <span className={`rounded-full px-3 py-1.5 text-sm font-bold tabular-nums shadow-soft ${loadCls}`}>
+              {ordersToday} / {cap}
+            </span>
+          </div>
         </div>
-        <p className="text-sm text-zinc-500">{isClosed ? "Приём заказов закрыт" : "Приём заказов открыт"}</p>
+        <p className="text-sm font-semibold text-muted">
+          {isClosed ? "Приём заказов закрыт" : "Приём заказов открыт"}
+        </p>
       </header>
 
       {/* Guilt-free day-off switch (§2) — calm, never alarming. */}
       <section className="mt-4 space-y-3">
         {isClosed ? (
           <>
-            <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-center text-zinc-600">
+            <div className="rounded-3xl bg-white p-4 text-center font-semibold text-muted shadow-soft">
               Сегодня закрыто 🌅
             </div>
             <button
               type="button"
               onClick={() => toggleClosed(false)}
               disabled={closing}
-              className="flex h-12 w-full items-center justify-center rounded-full bg-foreground font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-40"
+              className="btn-primary flex h-12 w-full items-center justify-center rounded-full font-bold text-white disabled:opacity-40"
             >
               {closing ? "Открываем…" : "Открыть"}
             </button>
@@ -117,18 +165,18 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
             type="button"
             onClick={() => toggleClosed(true)}
             disabled={closing}
-            className="flex h-12 w-full items-center justify-center rounded-full border border-zinc-300 font-medium text-zinc-700 transition-opacity hover:opacity-90 disabled:opacity-40"
+            className="flex h-12 w-full items-center justify-center rounded-full bg-white font-bold text-muted shadow-soft transition-colors hover:text-foreground disabled:opacity-40"
           >
             {closing ? "Закрываем…" : "Закрыть сегодня"}
           </button>
         )}
       </section>
 
-      {error && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{error}</p>}
+      {error && <p className="mt-4 rounded-2xl bg-amber-soft p-3 text-sm font-semibold text-amber">{error}</p>}
 
       <section className="mt-6 space-y-3">
         {orders.length === 0 ? (
-          <p className="rounded-2xl border border-zinc-200 p-6 text-center text-zinc-500">
+          <p className="rounded-3xl bg-white p-6 text-center font-semibold text-muted shadow-soft">
             Пока нет заказов на сегодня
           </p>
         ) : (
@@ -137,12 +185,46 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
               key={order.id}
               order={order}
               pending={pendingId === order.id}
+              selecting={selecting}
+              checked={selected.has(order.id)}
+              onToggleSelect={() => toggleSelect(order.id)}
               onAdvance={setStatus}
               onCancel={(id) => setStatus(id, "CANCELLED")}
             />
           ))
         )}
       </section>
+
+      {/* Delete bar — only in select mode. Two-tap confirm. */}
+      {selecting && (
+        <div className="fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-canvas via-canvas/95 to-transparent px-4 pb-4 pt-6">
+          <div className="mx-auto flex max-w-2xl items-center gap-3">
+            <button
+              type="button"
+              onClick={exitSelectMode}
+              className="flex h-13 shrink-0 items-center rounded-full bg-white px-5 text-sm font-bold shadow-soft"
+              style={{ height: 52 }}
+            >
+              Отмена
+            </button>
+            <button
+              type="button"
+              onClick={deleteSelected}
+              disabled={selected.size === 0 || deleting}
+              className={`flex flex-1 items-center justify-center rounded-full text-sm font-bold text-white shadow-soft transition-colors disabled:opacity-40 ${
+                confirming ? "bg-red-600" : "bg-red-500"
+              }`}
+              style={{ height: 52 }}
+            >
+              {deleting
+                ? "Удаляем…"
+                : confirming
+                  ? `Точно удалить ${selected.size}? Нажмите ещё раз`
+                  : `Удалить выбранные (${selected.size})`}
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
@@ -150,17 +232,27 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
 function OrderCard({
   order,
   pending,
+  selecting,
+  checked,
+  onToggleSelect,
   onAdvance,
   onCancel,
 }: {
   order: Order;
   pending: boolean;
+  selecting: boolean;
+  checked: boolean;
+  onToggleSelect: () => void;
   onAdvance: (id: string, status: Status) => void;
   onCancel: (id: string) => void;
 }) {
-  const badge = STATUS_BADGE[order.status];
-  const next = NEXT[order.status];
-  const done = order.status === "DELIVERED" || order.status === "CANCELLED";
+  const isCancelled = order.status === "CANCELLED";
+  const stage = stageOf(order.status as SliderStatus);
+
+  // Card background tints with the current stage (reference: state = colour).
+  const cardStyle = isCancelled
+    ? { background: "linear-gradient(160deg, #f4f4f5, #ffffff 60%)" }
+    : { background: `linear-gradient(160deg, ${stage.color}16, #ffffff 55%)` };
 
   const deliveryLine =
     order.deliveryType === "NEIGHBOR"
@@ -168,14 +260,35 @@ function OrderCard({
       : `🏢 Коллега ${order.colleagueLoc ?? ""}`.trim();
 
   return (
-    <article className="rounded-2xl border border-zinc-200 p-4">
+    <article
+      className={`rounded-3xl p-4 shadow-soft transition-all duration-300 ${
+        selecting ? "cursor-pointer" : ""
+      } ${checked ? "ring-2 ring-red-400" : ""}`}
+      style={cardStyle}
+      onClick={selecting ? onToggleSelect : undefined}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-lg font-semibold">№ {order.orderNumber}</p>
-          <p className="text-sm text-zinc-600">{deliveryLine}</p>
-          <p className="text-sm text-zinc-500">{order.customerName}</p>
+          <p className="text-lg font-extrabold">№ {order.orderNumber}</p>
+          <p className="text-sm font-semibold text-zinc-600">{deliveryLine}</p>
+          <p className="text-sm font-semibold text-muted">{order.customerName}</p>
         </div>
-        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${badge.cls}`}>{badge.label}</span>
+        {selecting ? (
+          <span
+            className={`flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-bold transition-colors ${
+              checked ? "bg-red-500 text-white" : "bg-white text-transparent shadow-soft"
+            }`}
+          >
+            ✓
+          </span>
+        ) : (
+          <span
+            className="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold text-white"
+            style={{ backgroundColor: isCancelled ? "#9ca3af" : stage.color }}
+          >
+            {isCancelled ? "Отменён" : stage.label}
+          </span>
+        )}
       </div>
 
       <ul className="mt-3 space-y-1.5">
@@ -183,11 +296,13 @@ function OrderCard({
           const mods = (item.selectedModifiers as Modifier[] | null) ?? [];
           return (
             <li key={item.id} className="text-sm">
-              <span className="font-medium">
+              <span className="font-bold">
                 {item.nameSnapshot} ×{item.quantity}
               </span>
               {mods.length > 0 && (
-                <span className="block text-xs text-zinc-500">{mods.map((m) => m.label).join(", ")}</span>
+                <span className="block text-xs font-semibold text-muted">
+                  {mods.map((m) => m.label).join(", ")}
+                </span>
               )}
             </li>
           );
@@ -195,34 +310,40 @@ function OrderCard({
       </ul>
 
       {order.comment && (
-        <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">💬 {order.comment}</p>
+        <p className="mt-3 rounded-2xl bg-amber-soft p-3 text-sm font-semibold text-amber-900">
+          💬 {order.comment}
+        </p>
       )}
 
       <div className="mt-3 flex items-center justify-between gap-3">
-        <span className="text-base font-semibold tabular-nums">{formatPrice(order.total)}</span>
-        <div className="flex items-center gap-2">
-          {!done && (
-            <button
-              type="button"
-              onClick={() => onCancel(order.id)}
-              disabled={pending}
-              className="rounded-full px-3 py-2 text-sm text-zinc-500 transition-opacity hover:text-red-600 disabled:opacity-40"
-            >
-              Отмена
-            </button>
-          )}
-          {next && (
-            <button
-              type="button"
-              onClick={() => onAdvance(order.id, next.status)}
-              disabled={pending}
-              className="flex h-11 items-center justify-center rounded-full bg-foreground px-6 font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-40"
-            >
-              {pending ? "…" : next.label}
-            </button>
-          )}
-        </div>
+        <span className="text-base font-extrabold tabular-nums">{formatPrice(order.total)}</span>
+        {!isCancelled && order.status !== "DELIVERED" && !selecting && (
+          <button
+            type="button"
+            onClick={() => onCancel(order.id)}
+            disabled={pending}
+            className="rounded-full px-3 py-1.5 text-sm font-semibold text-zinc-400 transition-colors hover:text-red-600 disabled:opacity-40"
+          >
+            Отмена
+          </button>
+        )}
       </div>
+
+      {/* Status slide-to-confirm — hidden in select mode. */}
+      {!selecting &&
+        (isCancelled ? (
+          <p className="mt-3 rounded-full bg-zinc-100 py-3 text-center text-sm font-bold text-zinc-400">
+            Отменён
+          </p>
+        ) : (
+          <div className="mt-3">
+            <StatusSlider
+              status={order.status as SliderStatus}
+              pending={pending}
+              onCommit={(next) => onAdvance(order.id, next)}
+            />
+          </div>
+        ))}
     </article>
   );
 }

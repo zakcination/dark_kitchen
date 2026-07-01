@@ -40,9 +40,9 @@ const ingredients: Array<{
   { key: "lettuce_leaf", displayName: "Салат (лист)", unit: "PIECE", category: "INGREDIENT", costPerUnit: 26, supplier: "Metro", isWholesale: true, isBaseLocked: false },
   { key: "cucumber", displayName: "Огурцы", unit: "PIECE", category: "INGREDIENT", costPerUnit: 42, supplier: "Metro", isWholesale: true, isBaseLocked: false },
   { key: "tomato", displayName: "Томаты", unit: "PIECE", category: "INGREDIENT", costPerUnit: 30, supplier: "Metro", isWholesale: true, isBaseLocked: false },
-  // ── TBD: null cost triggers the guard on purpose (§4 gate). Do NOT stub. ──
-  { key: "sour_cream", displayName: "Сметана", unit: "ML", category: "INGREDIENT", costPerUnit: null, supplier: null, isWholesale: false, isBaseLocked: true },
-  { key: "bread_slice", displayName: "Хлеб (тост)", unit: "PIECE", category: "INGREDIENT", costPerUnit: null, supplier: null, isWholesale: false, isBaseLocked: true },
+  // Costs now known (operator-provided) → dishes using them publish (§5.3 gate met).
+  { key: "sour_cream", displayName: "Сметана", unit: "ML", category: "INGREDIENT", costPerUnit: 40, supplier: null, isWholesale: false, isBaseLocked: true },
+  { key: "bread_slice", displayName: "Хлеб (тост)", unit: "PIECE", category: "INGREDIENT", costPerUnit: 47, supplier: null, isWholesale: false, isBaseLocked: true },
   // ── Packaging (in COGS, Tab 5) ──
   { key: "bowl_chasha", displayName: "Чаша Боул", unit: "PIECE", category: "PACKAGING", costPerUnit: 267, supplier: "Metro", isWholesale: true, isBaseLocked: false },
   { key: "container", displayName: "Контейнер", unit: "PIECE", category: "PACKAGING", costPerUnit: 171, supplier: "Kaspi", isWholesale: true, isBaseLocked: false },
@@ -63,12 +63,12 @@ const categories: Array<{ name: string; sortOrder: number; key?: string; grid?: 
 // mirrors the design reference exactly.
 const menu: Array<{
   sku: string; name: string; cat: string; basePrice: number; prepTimeMin: number; allergens: string[];
-  kcal: number; proteinG: number; fatG: number; carbG: number; weightG: number; isSoldOut?: boolean;
+  kcal: number; proteinG: number; fatG: number; carbG: number; weightG: number; isSoldOut?: boolean; photoUrl: string;
 }> = [
-  { sku: "NOMER_1", name: "Домашний завтрак", cat: "HOT", basePrice: 1495, prepTimeMin: 3, allergens: ["яйцо", "глютен"], kcal: 520, proteinG: 24, fatG: 34, carbG: 28, weightG: 320 },
-  { sku: "NOMER_3_CHICKEN", name: "Круассан с курицей", cat: "COLD", basePrice: 1495, prepTimeMin: 5, allergens: ["глютен", "яйцо", "молоко"], kcal: 470, proteinG: 22, fatG: 26, carbG: 38, weightG: 210 },
-  { sku: "NOMER_3_SALMON", name: "Круассан с сёмгой", cat: "COLD", basePrice: 1995, prepTimeMin: 6, allergens: ["глютен", "яйцо", "молоко", "рыба"], kcal: 510, proteinG: 25, fatG: 30, carbG: 37, weightG: 220, isSoldOut: true },
-  { sku: "SYRNIKI", name: "Сырники", cat: "HOT", basePrice: 1495, prepTimeMin: 2, allergens: ["глютен", "яйцо", "молоко"], kcal: 287, proteinG: 20.1, fatG: 11.1, carbG: 26.7, weightG: 150 },
+  { sku: "NOMER_1", name: "Домашний завтрак", cat: "HOT", basePrice: 1495, prepTimeMin: 3, allergens: ["яйцо", "глютен"], kcal: 520, proteinG: 24, fatG: 34, carbG: 28, weightG: 320, photoUrl: "/menu/nomer_1.webp" },
+  { sku: "NOMER_3_CHICKEN", name: "Круассан с курицей", cat: "COLD", basePrice: 1495, prepTimeMin: 5, allergens: ["глютен", "яйцо", "молоко"], kcal: 470, proteinG: 22, fatG: 26, carbG: 38, weightG: 210, photoUrl: "/menu/nomer_3_chicken.webp" },
+  { sku: "NOMER_3_SALMON", name: "Круассан с сёмгой", cat: "COLD", basePrice: 1995, prepTimeMin: 6, allergens: ["глютен", "яйцо", "молоко", "рыба"], kcal: 510, proteinG: 25, fatG: 30, carbG: 37, weightG: 220, isSoldOut: true, photoUrl: "/menu/nomer_3_salmon.webp" },
+  { sku: "SYRNIKI", name: "Сырники", cat: "HOT", basePrice: 1495, prepTimeMin: 2, allergens: ["глютен", "яйцо", "молоко"], kcal: 287, proteinG: 20.1, fatG: 11.1, carbG: 26.7, weightG: 150, photoUrl: "/menu/syrniki.webp" },
 ];
 
 // ── Recipes (BOM) — quantities per sheet. Packaging included (COGS). ──
@@ -98,12 +98,14 @@ const recipes: Record<string, Array<{ key: string; quantity: number }>> = {
 };
 
 // ── Modifiers (Option A: round-hundred deltas → every final ends in 95) ──
-type ModOption = { label: string; priceDelta: number; ingredientKey?: string; ingredientQty?: number; isDefault?: boolean };
+type ModOption = { label: string; priceDelta: number; ingredientKey?: string; ingredientQty?: number; isDefault?: boolean; photoUrl?: string };
 type ModGroup = { name: string; type: ModType; required: boolean; single: boolean; options: ModOption[] };
 const modifiers: Record<string, ModGroup[]> = {
   NOMER_1: [
     { name: "Способ яиц", type: "VISUAL_GRID", required: true, single: true, options: [
-      { label: "Глазунья", priceDelta: 0, isDefault: true }, { label: "Скрэмбл", priceDelta: 0 }, { label: "Варёные", priceDelta: 0 },
+      { label: "Глазунья", priceDelta: 0, isDefault: true, photoUrl: "/menu/nomer_1.webp" },
+      { label: "Скрэмбл", priceDelta: 0, photoUrl: "/menu/nomer_1_scramble.webp" },
+      { label: "Варёные", priceDelta: 0, photoUrl: "/menu/nomer_1_boiled.webp" },
       { label: "Пашот", priceDelta: 100 }, { label: "Омлет", priceDelta: 100 },
     ]},
     { name: "Сосиска", type: "TOGGLE", required: false, single: true, options: [
@@ -200,7 +202,7 @@ async function main() {
     const bom = recipes[m.sku] ?? [];
     const hasNullCost = bom.some((r) => nullCostKeys.has(r.key));
     if (hasNullCost) gated.push(m.sku);
-    const nutrition = { kcal: m.kcal, proteinG: m.proteinG, fatG: m.fatG, carbG: m.carbG, weightG: m.weightG, isSoldOut: m.isSoldOut ?? false };
+    const nutrition = { kcal: m.kcal, proteinG: m.proteinG, fatG: m.fatG, carbG: m.carbG, weightG: m.weightG, isSoldOut: m.isSoldOut ?? false, photoUrl: m.photoUrl };
     const row = await prisma.menuItem.upsert({
       where: { sku: m.sku },
       update: { name: m.name, basePrice: m.basePrice, prepTimeMin: m.prepTimeMin, allergens: m.allergens, categoryId: catByKey[m.cat], isActive: !hasNullCost, ...nutrition },
@@ -240,6 +242,7 @@ async function main() {
               priceDelta: o.priceDelta,
               isDefault: o.isDefault ?? false,
               sortOrder: oi,
+              photoUrl: o.photoUrl ?? null,
               ingredientId: o.ingredientKey ? ing[o.ingredientKey] : null,
               ingredientQty: o.ingredientQty ?? null,
             })),

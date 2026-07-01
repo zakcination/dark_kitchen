@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useCart, cartTotal } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
 import { useHydrated } from "@/lib/use-hydrated";
+import { loadCustomerMemory, saveCustomerMemory } from "@/lib/customer-memory";
+import { useLocation, LOCATION_LABEL } from "@/lib/location";
 
 type Delivery = "" | "NEIGHBOR" | "COLLEAGUE";
 
@@ -13,15 +15,24 @@ export default function CheckoutPage() {
   const router = useRouter();
   const lines = useCart((s) => s.lines);
   const clear = useCart((s) => s.clear);
+  const menuLocation = useLocation((s) => s.location); // Асыл Тас / Офис chosen in the menu header
 
   const hydrated = useHydrated();
+  // Memory prefill: name/phone restore silently; the form renders only after
+  // hydration, so SSR/client markup can't diverge (initializers are render-safe).
   const [delivery, setDelivery] = useState<Delivery>(""); // default none — force explicit choice (§6.2)
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState(() => loadCustomerMemory().name ?? "");
+  const [phone, setPhone] = useState(() => loadCustomerMemory().phone ?? "");
   const [where, setWhere] = useState(""); // neighborUnit | colleagueLoc
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Choosing a delivery type recalls the remembered address for THAT type.
+  function pickDelivery(d: Exclude<Delivery, "">) {
+    setDelivery(d);
+    setWhere((prev) => prev || (d === "NEIGHBOR" ? loadCustomerMemory().neighborUnit : loadCustomerMemory().colleagueLoc) || "");
+  }
 
   if (!hydrated) return null;
 
@@ -63,6 +74,12 @@ export default function CheckoutPage() {
         setError(data.message ?? "Не удалось оформить заказ. Проверьте поля.");
         return;
       }
+      // Remember the customer for next time (memory = faster repeat orders).
+      saveCustomerMemory({
+        name,
+        phone: phone || undefined,
+        ...(delivery === "NEIGHBOR" ? { neighborUnit: where } : { colleagueLoc: where }),
+      });
       clear();
       router.push(`/order/${data.orderNumber}`);
     } catch {
@@ -81,7 +98,8 @@ export default function CheckoutPage() {
         </Link>
       </header>
 
-      {/* Delivery type — exactly one, default none */}
+      {/* Delivery type — exactly one, default none (§6.2: the choice stays explicit;
+          the chip below is a one-tap suggestion from the menu's location switcher). */}
       <fieldset className="mb-5">
         <legend className="mb-2 text-sm font-medium text-zinc-700">Кому доставить</legend>
         <div className="grid grid-cols-2 gap-2">
@@ -89,7 +107,7 @@ export default function CheckoutPage() {
             <button
               key={d}
               type="button"
-              onClick={() => setDelivery(d)}
+              onClick={() => pickDelivery(d)}
               aria-pressed={delivery === d}
               className={`rounded-xl border p-3 text-sm font-medium ${delivery === d ? "border-foreground bg-zinc-50" : "border-zinc-200"}`}
             >
@@ -97,6 +115,15 @@ export default function CheckoutPage() {
             </button>
           ))}
         </div>
+        {delivery === "" && (
+          <button
+            type="button"
+            onClick={() => pickDelivery(menuLocation === "ASYL_TAS" ? "NEIGHBOR" : "COLLEAGUE")}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1.5 text-xs font-bold text-accent"
+          >
+            📍 В меню выбрано: {LOCATION_LABEL[menuLocation]} — использовать
+          </button>
+        )}
       </fieldset>
 
       <div className="space-y-4">

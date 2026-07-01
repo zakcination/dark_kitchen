@@ -34,6 +34,11 @@ export function LocationHeader() {
         </span>
       </button>
 
+      {/* Avatar affordance (reference: profile circle top-right). Decorative for now. */}
+      <span aria-hidden className="flex size-11 items-center justify-center rounded-full bg-white text-xl shadow-soft">
+        👤
+      </span>
+
       {open && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4"

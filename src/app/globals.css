@@ -1,15 +1,25 @@
 @import "tailwindcss";
 
-/* Drinkit-inspired design language: cool light canvas, navy ink, one electric-blue
-   primary action, heavily rounded surfaces, friendly rounded sans. Fixed light theme
-   (no dark inversion — this is a consumer food surface). */
+/* Modern food-app palette: clean light canvas + navy ink, an electric-blue primary
+   action, and a warm secondary set (coral / amber / fresh green / berry) used as
+   accents so the real food photography carries the color. Fixed light theme. */
 :root {
   --background: #ffffff; /* card/surface white — keep semantics for text-background */
-  --foreground: #18232f; /* navy ink */
-  --canvas: #eceff2; /* page backdrop */
-  --muted: #8b97a3; /* secondary text */
+  --foreground: #16202b; /* navy ink */
+  --canvas: #eef1f5; /* page backdrop */
+  --muted: #8a97a4; /* secondary text */
+  --hairline: #e5e9ee; /* soft borders on the light canvas */
+
   --accent: #2f5bff; /* electric-blue primary action */
-  --hairline: #e3e7eb; /* soft borders on the light canvas */
+  --accent-soft: #eaefff; /* tinted accent background */
+  --coral: #ff6a3d; /* warm appetite accent */
+  --coral-soft: #ffece5;
+  --amber: #f5a623; /* highlight / warm caution */
+  --amber-soft: #fff2d8;
+  --fresh: #14b87b; /* fresh / available green */
+  --fresh-soft: #e0f7ee;
+  --berry: #8b5cf6; /* secondary accent */
+  --berry-soft: #f0eaff;
 }
 
 @theme inline {
@@ -17,8 +27,19 @@
   --color-foreground: var(--foreground);
   --color-canvas: var(--canvas);
   --color-muted: var(--muted);
-  --color-accent: var(--accent);
   --color-hairline: var(--hairline);
+
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-coral: var(--coral);
+  --color-coral-soft: var(--coral-soft);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-fresh: var(--fresh);
+  --color-fresh-soft: var(--fresh-soft);
+  --color-berry: var(--berry);
+  --color-berry-soft: var(--berry-soft);
+
   --font-sans: var(--font-nunito);
   --font-mono: var(--font-geist-mono);
 }
@@ -28,9 +49,27 @@ html {
 }
 
 body {
-  background: var(--canvas);
+  /* Subtle warm-to-cool wash for depth without competing with the photos. */
+  background:
+    radial-gradient(120% 60% at 100% 0%, rgba(255, 106, 61, 0.06), transparent 60%),
+    radial-gradient(120% 60% at 0% 0%, rgba(47, 91, 255, 0.06), transparent 55%),
+    var(--canvas);
+  background-attachment: fixed;
   color: var(--foreground);
   font-family: var(--font-nunito), ui-rounded, "Segoe UI", system-ui, sans-serif;
+}
+
+/* Gradient primary action — adds depth to the electric-blue CTA. */
+.btn-primary {
+  background-image: linear-gradient(135deg, #3d63ff 0%, #2647e6 100%);
+  box-shadow: 0 10px 24px -8px rgba(47, 91, 255, 0.55);
+}
+
+/* Layered soft shadow for cards (modern, subtle depth). */
+.shadow-soft {
+  box-shadow:
+    0 1px 2px rgba(16, 32, 48, 0.04),
+    0 8px 24px -12px rgba(16, 32, 48, 0.14);
 }
 
 /* Hide scrollbars on the horizontal category rail while keeping it scrollable. */

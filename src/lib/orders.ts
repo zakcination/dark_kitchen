@@ -11,21 +11,22 @@ import { resolveServiceDay, capState, startOfDay } from "@/lib/service-day";
 export const orderInputSchema = z
   .object({
     deliveryType: z.enum(["NEIGHBOR", "COLLEAGUE"]),
-    customerName: z.string().trim().min(1, "Укажите имя"),
-    phone: z.string().trim().optional(),
-    neighborUnit: z.string().trim().optional(),
-    colleagueLoc: z.string().trim().optional(),
+    customerName: z.string().trim().min(1, "Укажите имя").max(100),
+    phone: z.string().trim().max(30).optional(),
+    neighborUnit: z.string().trim().max(50).optional(),
+    colleagueLoc: z.string().trim().max(50).optional(),
     comment: z.string().trim().max(500).optional(),
     paymentMethod: z.literal("TRANSFER"), // Kaspi QR disabled in Phase 1 (§12)
     items: z
       .array(
         z.object({
-          sku: z.string(),
+          sku: z.string().max(100),
           quantity: z.number().int().min(1).max(20),
-          modifierIds: z.array(z.string()).default([]),
+          modifierIds: z.array(z.string().max(100)).max(30).default([]),
         }),
       )
-      .min(1, "Корзина пуста"),
+      .min(1, "Корзина пуста")
+      .max(50, "Слишком много позиций"),
   })
   .refine((d) => (d.deliveryType === "NEIGHBOR" ? !!d.neighborUnit : true), {
     message: "Укажите квартиру",
@@ -89,11 +90,17 @@ export async function createOrder(input: OrderInput): Promise<{ orderNumber: str
     for (const id of selectedIds) {
       if (!validModifiers.has(id)) throw new OrderError("Недопустимая опция", 400, "BAD_MODIFIER");
     }
-    // required single-select groups must have exactly one selection
+    // Cardinality: keep the required single-select "exactly one" gate, and ALSO
+    // enforce each group's minSelect/maxSelect so optional single-selects and
+    // capped multi-toggles can't be over-stacked from a crafted client payload.
     for (const g of item.modifierGroups) {
-      if (g.required && (g.type === "VISUAL_GRID" || g.type === "RADIO")) {
-        const chosen = g.modifiers.filter((m) => selectedIds.has(m.id));
-        if (chosen.length !== 1) throw new OrderError(`Выберите: ${g.name}`, 400, "MISSING_REQUIRED");
+      const chosen = g.modifiers.filter((m) => selectedIds.has(m.id)).length;
+      if (g.required && (g.type === "VISUAL_GRID" || g.type === "RADIO") && chosen !== 1) {
+        throw new OrderError(`Выберите: ${g.name}`, 400, "MISSING_REQUIRED");
+      }
+      if (chosen < g.minSelect) throw new OrderError(`Выберите: ${g.name}`, 400, "MISSING_REQUIRED");
+      if (g.maxSelect != null && chosen > g.maxSelect) {
+        throw new OrderError(`Слишком много опций: ${g.name}`, 400, "TOO_MANY_MODIFIERS");
       }
     }
 

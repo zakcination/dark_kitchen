@@ -9,7 +9,15 @@ import { useCart } from "@/lib/cart";
 // Interactive detail (§3): live price recompute, no reload. Deltas shown only
 // when ≠ 0. BASE_LOCKED ingredients appear ONLY in "Что внутри" text — never as a
 // control (that invariant is enforced at the data layer: they're not Modifiers).
-export function ItemCustomizer({ item }: { item: MenuItemDetail }) {
+export function ItemCustomizer({
+  item,
+  weightG,
+  isSoldOut,
+}: {
+  item: MenuItemDetail;
+  weightG?: number | null;
+  isSoldOut?: boolean;
+}) {
   const singleGroups = item.modifierGroups.filter((g) => g.type === "VISUAL_GRID" || g.type === "RADIO");
   const toggleGroups = item.modifierGroups.filter((g) => g.type === "TOGGLE" || g.type === "MULTI_TOGGLE");
 
@@ -44,6 +52,9 @@ export function ItemCustomizer({ item }: { item: MenuItemDetail }) {
   const addToCart = useCart((s) => s.add);
   const [added, setAdded] = useState(false);
 
+  // Bottom-bar meta pill: serving weight if known, else prep time.
+  const metaLabel = weightG != null ? `${weightG} г` : item.prepTimeMin != null ? `~${item.prepTimeMin} мин` : null;
+
   function handleAdd() {
     const allMods = item.modifierGroups.flatMap((g) => g.modifiers);
     const ids = [...Object.values(single), ...toggled];
@@ -55,17 +66,13 @@ export function ItemCustomizer({ item }: { item: MenuItemDetail }) {
     setAdded(true);
   }
 
-  const composition = item.recipe
-    .filter((r) => r.ingredient.category !== "PACKAGING")
-    .map((r) => r.ingredient.displayName);
-
   return (
-    <div className="pb-28">
+    <div className="mt-6 space-y-7">
       {/* Single-select groups (egg method = visual grid; others = radio) */}
       {singleGroups.map((g) => (
-        <fieldset key={g.id} className="mb-6">
-          <legend className="mb-2 text-sm font-medium text-zinc-700">{g.name}</legend>
-          <div className={g.type === "VISUAL_GRID" ? "grid grid-cols-3 gap-2" : "flex flex-col gap-2"}>
+        <fieldset key={g.id}>
+          <legend className="mb-3 text-base font-bold">{g.name}</legend>
+          <div className={g.type === "VISUAL_GRID" ? "grid grid-cols-3 gap-3" : "grid grid-cols-2 gap-3"}>
             {g.modifiers.map((m) => {
               const active = single[g.id] === m.id;
               const delta = formatDelta(m.priceDelta);
@@ -76,18 +83,21 @@ export function ItemCustomizer({ item }: { item: MenuItemDetail }) {
                   onClick={() => setSingle((s) => ({ ...s, [g.id]: m.id }))}
                   aria-pressed={active}
                   className={[
-                    "rounded-xl border p-3 text-left text-sm transition-colors",
-                    g.type === "VISUAL_GRID" ? "flex flex-col items-center gap-2 text-center" : "flex items-center justify-between",
-                    active ? "border-foreground bg-zinc-50" : "border-zinc-200 hover:border-zinc-300",
+                    "relative flex flex-col items-center gap-2 rounded-2xl bg-white p-4 text-center transition-shadow",
+                    active ? "shadow-sm ring-2 ring-accent" : "ring-1 ring-hairline hover:ring-zinc-300",
                   ].join(" ")}
                 >
-                  {g.type === "VISUAL_GRID" && (
-                    <span className="flex h-14 w-full items-center justify-center rounded-lg bg-zinc-100 text-xs text-zinc-400">
-                      {m.photoUrl ? "" : "фото"}
-                    </span>
-                  )}
-                  <span className="font-medium">{m.label}</span>
-                  {delta && <span className="text-xs text-zinc-500">{delta}</span>}
+                  {active && <Check />}
+                  <span className="flex size-12 items-center justify-center overflow-hidden rounded-full bg-canvas">
+                    {m.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={m.photoUrl} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <span aria-hidden className="text-lg">🍽️</span>
+                    )}
+                  </span>
+                  <span className="text-sm font-bold leading-tight">{m.label}</span>
+                  <span className="text-xs font-semibold text-muted">{delta ?? "0 ₸"}</span>
                 </button>
               );
             })}
@@ -95,28 +105,38 @@ export function ItemCustomizer({ item }: { item: MenuItemDetail }) {
         </fieldset>
       ))}
 
-      {/* Toggle / multi-toggle groups */}
+      {/* Toggle / multi-toggle groups — add-on cards */}
       {toggleGroups.map((g) => (
-        <fieldset key={g.id} className="mb-6">
-          <legend className="mb-2 text-sm font-medium text-zinc-700">{g.name}</legend>
-          <div className="flex flex-col gap-2">
+        <fieldset key={g.id}>
+          <legend className="mb-3 text-base font-bold">{g.name}</legend>
+          <div className="grid grid-cols-2 gap-3">
             {g.modifiers.map((m) => {
               const active = toggled.has(m.id);
               const delta = formatDelta(m.priceDelta);
               return (
-                <label
+                <button
                   key={m.id}
+                  type="button"
+                  onClick={() => flip(m.id)}
+                  aria-pressed={active}
                   className={[
-                    "flex cursor-pointer items-center justify-between rounded-xl border p-3 text-sm transition-colors",
-                    active ? "border-foreground bg-zinc-50" : "border-zinc-200 hover:border-zinc-300",
+                    "flex items-center justify-between gap-3 rounded-2xl bg-white p-4 text-left transition-shadow",
+                    active ? "shadow-sm ring-2 ring-accent" : "ring-1 ring-hairline hover:ring-zinc-300",
                   ].join(" ")}
                 >
-                  <span className="flex items-center gap-3">
-                    <input type="checkbox" checked={active} onChange={() => flip(m.id)} className="size-4 accent-black" />
-                    <span className="font-medium">{m.label}</span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold leading-tight">{m.label}</span>
+                    {delta && <span className="mt-0.5 block text-xs font-semibold text-muted">{delta}</span>}
                   </span>
-                  {delta && <span className="text-xs text-zinc-500">{delta}</span>}
-                </label>
+                  <span
+                    className={[
+                      "flex size-8 shrink-0 items-center justify-center rounded-full text-lg font-bold transition-colors",
+                      active ? "bg-accent text-white" : "bg-canvas text-foreground",
+                    ].join(" ")}
+                  >
+                    {active ? "✓" : "+"}
+                  </span>
+                </button>
               );
             })}
           </div>
@@ -125,38 +145,56 @@ export function ItemCustomizer({ item }: { item: MenuItemDetail }) {
 
       {/* Allergens — ALWAYS visible, never collapsed (§3) */}
       {item.allergens.length > 0 && (
-        <p className="mb-3 text-sm text-zinc-500">
-          <span className="font-medium text-zinc-700">Аллергены: </span>
-          {item.allergens.join(", ")}
-        </p>
-      )}
-
-      {/* "Что внутри" — collapsible; BASE_LOCKED ingredients live here as text only */}
-      {composition.length > 0 && (
-        <details className="mb-6 rounded-xl border border-zinc-200 p-3 text-sm">
-          <summary className="cursor-pointer font-medium text-zinc-700">Что внутри</summary>
-          <p className="mt-2 text-zinc-600">{composition.join(", ")}</p>
-        </details>
-      )}
-
-      {/* Add to cart — live price (§3). Global cart bar (layout) persists across nav. */}
-      <div className="mt-2">
-        <button
-          type="button"
-          onClick={handleAdd}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-6 font-medium text-background transition-opacity hover:opacity-90"
-        >
-          + Добавить в корзину {formatPrice(price)}
-        </button>
-        {added && (
-          <p className="mt-2 text-center text-sm text-zinc-500">
-            Добавлено.{" "}
-            <Link href="/cart" className="font-medium text-foreground underline">
-              Перейти в корзину
-            </Link>
+        <div className="rounded-2xl bg-white p-4 ring-1 ring-hairline">
+          <p className="text-sm">
+            <span className="font-bold">Аллергены: </span>
+            <span className="text-muted">{item.allergens.join(", ")}</span>
           </p>
-        )}
+        </div>
+      )}
+
+      {/* Fixed action bar (Drinkit-style): meta on the left, blue price CTA on the right. */}
+      <div className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-canvas via-canvas/95 to-transparent px-4 pb-4 pt-6">
+        <div className="mx-auto flex max-w-2xl items-center gap-3">
+          {isSoldOut ? (
+            <div className="flex h-14 flex-1 items-center justify-center rounded-full bg-white text-base font-bold text-muted shadow-sm ring-1 ring-hairline">
+              Нет в наличии
+            </div>
+          ) : (
+            <>
+              {added ? (
+                <Link
+                  href="/cart"
+                  className="flex h-14 shrink-0 items-center rounded-full bg-white px-5 text-sm font-bold shadow-sm ring-1 ring-hairline"
+                >
+                  В корзину →
+                </Link>
+              ) : (
+                metaLabel && (
+                  <span className="flex h-14 shrink-0 items-center rounded-full bg-white px-5 text-sm font-bold shadow-sm ring-1 ring-hairline tabular-nums">
+                    {metaLabel}
+                  </span>
+                )
+              )}
+              <button
+                type="button"
+                onClick={handleAdd}
+                className="flex h-14 flex-1 items-center justify-center gap-2 rounded-full bg-accent px-6 text-base font-bold text-white shadow-sm transition-opacity hover:opacity-90 active:opacity-80"
+              >
+                {added ? "Добавлено ✓" : <>+ {formatPrice(price)}</>}
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
+  );
+}
+
+function Check() {
+  return (
+    <span className="absolute right-2 top-2 flex size-5 items-center justify-center rounded-full bg-accent text-[11px] font-bold text-white">
+      ✓
+    </span>
   );
 }

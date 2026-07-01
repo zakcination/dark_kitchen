@@ -1,0 +1,10 @@
+-- AlterTable
+ALTER TABLE "Category" ADD COLUMN     "grid" BOOLEAN NOT NULL DEFAULT false;
+
+-- AlterTable
+ALTER TABLE "MenuItem" ADD COLUMN     "carbG" DOUBLE PRECISION,
+ADD COLUMN     "fatG" DOUBLE PRECISION,
+ADD COLUMN     "isSoldOut" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "kcal" INTEGER,
+ADD COLUMN     "proteinG" DOUBLE PRECISION,
+ADD COLUMN     "weightG" INTEGER;

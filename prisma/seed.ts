@@ -104,6 +104,12 @@ async function main() {
   await recipe(syrniki.id, "jam", 20); // BASE_LOCKED
   await recipe(syrniki.id, "bread_slice", 1);
 
+  // Idempotency: ModifierGroup/Modifier have no natural unique key, so clear and
+  // recreate them for the seeded items (delete modifiers first — FK order).
+  const seededItemIds = [nomer1.id, syrniki.id];
+  await prisma.modifier.deleteMany({ where: { group: { menuItemId: { in: seededItemIds } } } });
+  await prisma.modifierGroup.deleteMany({ where: { menuItemId: { in: seededItemIds } } });
+
   // ── Modifier groups for Номер 1 ──────────────────────────────────────────
   // egg-method VISUAL_GRID (5 options, one default, deltas 0 unless a real one is confirmed)
   const eggGroup = await prisma.modifierGroup.create({

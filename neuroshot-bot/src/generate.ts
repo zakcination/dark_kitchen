@@ -15,7 +15,11 @@ async function telegramFileUrl(ctx: Context, fileId: string): Promise<string> {
 
 function extractResultUrl(data: unknown): string | null {
   // fal responses vary by model: {images: [{url}]}, {image: {url}} or {video: {url}}
-  const d = data as Record<string, any>;
+  const d = data as {
+    images?: Array<{ url?: string }>;
+    image?: { url?: string };
+    video?: { url?: string };
+  };
   return d?.images?.[0]?.url ?? d?.image?.url ?? d?.video?.url ?? null;
 }
 

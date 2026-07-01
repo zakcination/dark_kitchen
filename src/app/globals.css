@@ -1,26 +1,42 @@
 @import "tailwindcss";
 
+/* Drinkit-inspired design language: cool light canvas, navy ink, one electric-blue
+   primary action, heavily rounded surfaces, friendly rounded sans. Fixed light theme
+   (no dark inversion — this is a consumer food surface). */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #ffffff; /* card/surface white — keep semantics for text-background */
+  --foreground: #18232f; /* navy ink */
+  --canvas: #eceff2; /* page backdrop */
+  --muted: #8b97a3; /* secondary text */
+  --accent: #2f5bff; /* electric-blue primary action */
+  --hairline: #e3e7eb; /* soft borders on the light canvas */
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --color-canvas: var(--canvas);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-hairline: var(--hairline);
+  --font-sans: var(--font-nunito);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
+  background: var(--canvas);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-nunito), ui-rounded, "Segoe UI", system-ui, sans-serif;
+}
+
+/* Hide scrollbars on the horizontal category rail while keeping it scrollable. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

@@ -40,9 +40,10 @@ model Ingredient {
 }
 
 model Category {
-  id        String @id @default(cuid())
-  name      String @unique // "Эксклюзив", "Завтраки", ...
-  sortOrder Int    @default(0) // Эксклюзив = 0 (always first, §5.1/§5.2)
+  id        String  @id @default(cuid())
+  name      String  @unique // "Эксклюзив", "Завтраки", ...
+  sortOrder Int     @default(0) // Эксклюзив = 0 (always first, §5.1/§5.2)
+  grid      Boolean @default(false) // true ⇒ dense 2-col cards; false ⇒ big hero cards
 
   items MenuItem[]
 }
@@ -57,7 +58,16 @@ model MenuItem {
   photoUrl    String?
   allergens   String[]          // always shown, never collapsed (§3)
   isActive    Boolean  @default(true) // publish gate: false while any BOM cost is null (§5.3)
+  isSoldOut   Boolean  @default(false) // "coming back soon" — hides ordering, shows notify
   sortOrder   Int      @default(0)
+
+  // Nutrition facts (customer strip) + serving weight. Nullable — shown only when
+  // known; NEVER invented for real items (§4 discipline extends to displayed facts).
+  kcal     Int?
+  proteinG Float?
+  fatG     Float?
+  carbG    Float?
+  weightG  Int? // serving weight in grams (the "150 g" pill)
 
   categoryId     String
   category       Category        @relation(fields: [categoryId], references: [id])

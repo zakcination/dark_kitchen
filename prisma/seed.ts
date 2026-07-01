@@ -52,17 +52,23 @@ const ingredients: Array<{
 ];
 
 // ── Categories (Эксклюзив first). Menu HOT/COLD → these display categories. ──
-const categories: Array<{ name: string; sortOrder: number; key?: string }> = [
+const categories: Array<{ name: string; sortOrder: number; key?: string; grid?: boolean }> = [
   { name: "Эксклюзив", sortOrder: 0 },
   { name: "Горячие", sortOrder: 1, key: "HOT" },
-  { name: "Холодные", sortOrder: 2, key: "COLD" },
+  { name: "Холодные", sortOrder: 2, key: "COLD", grid: true }, // dense 2-col demo
 ];
 
-const menu: Array<{ sku: string; name: string; cat: string; basePrice: number; prepTimeMin: number; allergens: string[] }> = [
-  { sku: "NOMER_1", name: "Домашний завтрак", cat: "HOT", basePrice: 1495, prepTimeMin: 3, allergens: ["яйцо", "глютен"] },
-  { sku: "NOMER_3_CHICKEN", name: "Круассан с курицей", cat: "COLD", basePrice: 1495, prepTimeMin: 5, allergens: ["глютен", "яйцо", "молоко"] },
-  { sku: "NOMER_3_SALMON", name: "Круассан с сёмгой", cat: "COLD", basePrice: 1995, prepTimeMin: 6, allergens: ["глютен", "яйцо", "молоко", "рыба"] },
-  { sku: "SYRNIKI", name: "Сырники", cat: "HOT", basePrice: 1495, prepTimeMin: 2, allergens: ["глютен", "яйцо", "молоко"] },
+// Nutrition/weight are DEMO values (§4 discipline: real items must carry real
+// facts — these exist only to exercise the customer nutrition strip). SYRNIKI
+// mirrors the design reference exactly.
+const menu: Array<{
+  sku: string; name: string; cat: string; basePrice: number; prepTimeMin: number; allergens: string[];
+  kcal: number; proteinG: number; fatG: number; carbG: number; weightG: number; isSoldOut?: boolean;
+}> = [
+  { sku: "NOMER_1", name: "Домашний завтрак", cat: "HOT", basePrice: 1495, prepTimeMin: 3, allergens: ["яйцо", "глютен"], kcal: 520, proteinG: 24, fatG: 34, carbG: 28, weightG: 320 },
+  { sku: "NOMER_3_CHICKEN", name: "Круассан с курицей", cat: "COLD", basePrice: 1495, prepTimeMin: 5, allergens: ["глютен", "яйцо", "молоко"], kcal: 470, proteinG: 22, fatG: 26, carbG: 38, weightG: 210 },
+  { sku: "NOMER_3_SALMON", name: "Круассан с сёмгой", cat: "COLD", basePrice: 1995, prepTimeMin: 6, allergens: ["глютен", "яйцо", "молоко", "рыба"], kcal: 510, proteinG: 25, fatG: 30, carbG: 37, weightG: 220, isSoldOut: true },
+  { sku: "SYRNIKI", name: "Сырники", cat: "HOT", basePrice: 1495, prepTimeMin: 2, allergens: ["глютен", "яйцо", "молоко"], kcal: 287, proteinG: 20.1, fatG: 11.1, carbG: 26.7, weightG: 150 },
 ];
 
 // ── Recipes (BOM) — quantities per sheet. Packaging included (COGS). ──
@@ -167,8 +173,8 @@ async function main() {
   for (const c of categories) {
     const row = await prisma.category.upsert({
       where: { name: c.name },
-      update: { sortOrder: c.sortOrder },
-      create: { name: c.name, sortOrder: c.sortOrder },
+      update: { sortOrder: c.sortOrder, grid: c.grid ?? false },
+      create: { name: c.name, sortOrder: c.sortOrder, grid: c.grid ?? false },
     });
     catId[c.name] = row.id;
     if (c.key) catByKey[c.key] = row.id;
@@ -194,10 +200,11 @@ async function main() {
     const bom = recipes[m.sku] ?? [];
     const hasNullCost = bom.some((r) => nullCostKeys.has(r.key));
     if (hasNullCost) gated.push(m.sku);
+    const nutrition = { kcal: m.kcal, proteinG: m.proteinG, fatG: m.fatG, carbG: m.carbG, weightG: m.weightG, isSoldOut: m.isSoldOut ?? false };
     const row = await prisma.menuItem.upsert({
       where: { sku: m.sku },
-      update: { name: m.name, basePrice: m.basePrice, prepTimeMin: m.prepTimeMin, allergens: m.allergens, categoryId: catByKey[m.cat], isActive: !hasNullCost },
-      create: { sku: m.sku, name: m.name, basePrice: m.basePrice, prepTimeMin: m.prepTimeMin, allergens: m.allergens, categoryId: catByKey[m.cat], isActive: !hasNullCost, sortOrder: menu.indexOf(m) },
+      update: { name: m.name, basePrice: m.basePrice, prepTimeMin: m.prepTimeMin, allergens: m.allergens, categoryId: catByKey[m.cat], isActive: !hasNullCost, ...nutrition },
+      create: { sku: m.sku, name: m.name, basePrice: m.basePrice, prepTimeMin: m.prepTimeMin, allergens: m.allergens, categoryId: catByKey[m.cat], isActive: !hasNullCost, sortOrder: menu.indexOf(m), ...nutrition },
     });
     menuId[m.sku] = row.id;
 

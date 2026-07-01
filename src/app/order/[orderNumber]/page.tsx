@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatPrice } from "@/lib/format";
+import { formatSlot } from "@/lib/delivery-windows";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,18 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
       <div className="rounded-2xl border border-zinc-200 p-6">
         <div className="text-sm text-zinc-500">Заказ принят 🌅</div>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight">№ {order.orderNumber}</h1>
+        {order.scheduledFor && (
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1.5 text-sm font-bold text-accent">
+            🕗 Доставка{" "}
+            {new Intl.DateTimeFormat("ru-RU", {
+              timeZone: "Asia/Almaty",
+              weekday: "short",
+              day: "numeric",
+              month: "long",
+            }).format(order.scheduledFor)}{" "}
+            в {formatSlot(order.scheduledFor)}
+          </p>
+        )}
 
         <ul className="mt-6 space-y-2">
           {order.items.map((it) => (

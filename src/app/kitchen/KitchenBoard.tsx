@@ -4,15 +4,24 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatPrice } from "@/lib/format";
 import type { KitchenData } from "@/lib/kitchen";
+import { formatSlot } from "@/lib/delivery-windows";
 import { StatusSlider, stageOf, type SliderStatus } from "./StatusSlider";
 
 type Order = KitchenData["orders"][number];
 type Status = Order["status"];
 type Modifier = { groupId: string; label: string; priceDelta: number };
 
+// "чт, 4 июля" header for a bookings group.
+function bookingDayLabel(d: Date): string {
+  return new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "numeric", month: "long" }).format(d);
+}
+
 export function KitchenBoard({ data }: { data: KitchenData }) {
   const router = useRouter();
-  const { orders, ordersToday, cap, isClosed, load } = data;
+  const { orders, bookings, ordersToday, cap, isClosed, load } = data;
+
+  // The upcoming morning is the working set; future bookings live in their own tab.
+  const [tab, setTab] = useState<"today" | "bookings">("today");
 
   // Transient UI only — no server state mirrored here (avoids set-state-in-effect).
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -123,7 +132,7 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-extrabold tracking-tight">Кухня</h1>
           <div className="flex items-center gap-2">
-            {orders.length > 0 && (
+            {orders.length + bookings.length > 0 && (
               <button
                 type="button"
                 onClick={() => (selecting ? exitSelectMode() : setSelecting(true))}
@@ -174,26 +183,79 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
 
       {error && <p className="mt-4 rounded-2xl bg-amber-soft p-3 text-sm font-semibold text-amber">{error}</p>}
 
-      <section className="mt-6 space-y-3">
-        {orders.length === 0 ? (
-          <p className="rounded-3xl bg-white p-6 text-center font-semibold text-muted shadow-soft">
-            Пока нет заказов на сегодня
-          </p>
-        ) : (
-          orders.map((order) => (
-            <OrderCard
-              key={order.id}
-              order={order}
-              pending={pendingId === order.id}
-              selecting={selecting}
-              checked={selected.has(order.id)}
-              onToggleSelect={() => toggleSelect(order.id)}
-              onAdvance={setStatus}
-              onCancel={(id) => setStatus(id, "CANCELLED")}
-            />
-          ))
-        )}
-      </section>
+      {/* Tabs: the upcoming morning vs future bookings (§6.3). */}
+      <div className="mt-6 flex gap-2">
+        {(
+          [
+            { id: "today", label: `Сегодня · ${orders.length}` },
+            { id: "bookings", label: `Брони · ${bookings.length}` },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            aria-pressed={tab === t.id}
+            className={`rounded-full px-4 py-2 text-sm font-bold tabular-nums transition-colors ${
+              tab === t.id ? "bg-foreground text-white shadow-soft" : "bg-white text-muted shadow-soft"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "today" ? (
+        <section className="mt-4 space-y-3">
+          {orders.length === 0 ? (
+            <p className="rounded-3xl bg-white p-6 text-center font-semibold text-muted shadow-soft">
+              Пока нет заказов на сегодня
+            </p>
+          ) : (
+            orders.map((order) => (
+              <OrderCard
+                key={order.id}
+                order={order}
+                pending={pendingId === order.id}
+                selecting={selecting}
+                checked={selected.has(order.id)}
+                onToggleSelect={() => toggleSelect(order.id)}
+                onAdvance={setStatus}
+                onCancel={(id) => setStatus(id, "CANCELLED")}
+              />
+            ))
+          )}
+        </section>
+      ) : (
+        <section className="mt-4 space-y-5">
+          {bookings.length === 0 ? (
+            <p className="rounded-3xl bg-white p-6 text-center font-semibold text-muted shadow-soft">
+              Броней на будущие дни нет
+            </p>
+          ) : (
+            groupByDay(bookings).map((g) => (
+              <div key={g.key}>
+                <h2 className="mb-2 px-1 text-sm font-bold lowercase text-muted">{bookingDayLabel(g.date)}</h2>
+                <div className="space-y-3">
+                  {g.orders.map((order) => (
+                    <OrderCard
+                      key={order.id}
+                      order={order}
+                      booking
+                      pending={pendingId === order.id}
+                      selecting={selecting}
+                      checked={selected.has(order.id)}
+                      onToggleSelect={() => toggleSelect(order.id)}
+                      onAdvance={setStatus}
+                      onCancel={(id) => setStatus(id, "CANCELLED")}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+      )}
 
       {/* Delete bar — only in select mode. Two-tap confirm. */}
       {selecting && (
@@ -229,8 +291,21 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
   );
 }
 
+// Bookings grouped by service day, ascending (input is already sorted).
+function groupByDay(list: Order[]): { key: string; date: Date; orders: Order[] }[] {
+  const groups = new Map<number, Order[]>();
+  for (const o of list) {
+    const k = o.serviceDate.getTime();
+    const arr = groups.get(k) ?? [];
+    arr.push(o);
+    groups.set(k, arr);
+  }
+  return [...groups.entries()].map(([k, orders]) => ({ key: String(k), date: new Date(k), orders }));
+}
+
 function OrderCard({
   order,
+  booking = false,
   pending,
   selecting,
   checked,
@@ -239,6 +314,7 @@ function OrderCard({
   onCancel,
 }: {
   order: Order;
+  booking?: boolean;
   pending: boolean;
   selecting: boolean;
   checked: boolean;
@@ -269,7 +345,14 @@ function OrderCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-lg font-extrabold">№ {order.orderNumber}</p>
+          <p className="flex items-center gap-2 text-lg font-extrabold">
+            № {order.orderNumber}
+            {order.scheduledFor && (
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-bold tabular-nums shadow-soft">
+                🕗 {formatSlot(order.scheduledFor)}
+              </span>
+            )}
+          </p>
           <p className="text-sm font-semibold text-zinc-600">{deliveryLine}</p>
           <p className="text-sm font-semibold text-muted">{order.customerName}</p>
         </div>
@@ -329,11 +412,16 @@ function OrderCard({
         )}
       </div>
 
-      {/* Status slide-to-confirm — hidden in select mode. */}
+      {/* Status slide-to-confirm — hidden in select mode; bookings wait for
+          their day (no advancing tomorrow's breakfast today). */}
       {!selecting &&
         (isCancelled ? (
           <p className="mt-3 rounded-full bg-zinc-100 py-3 text-center text-sm font-bold text-zinc-400">
             Отменён
+          </p>
+        ) : booking ? (
+          <p className="mt-3 rounded-full bg-white py-3 text-center text-sm font-bold text-muted shadow-soft">
+            📅 Бронь — начнётся в свой день
           </p>
         ) : (
           <div className="mt-3">

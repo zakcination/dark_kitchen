@@ -6,7 +6,8 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { calcUnitPrice, calcUnitCogs, type CostContribution } from "@/lib/pricing";
-import { resolveServiceDay, capState, startOfDay } from "@/lib/service-day";
+import { resolveServiceDay, capState } from "@/lib/service-day";
+import { validateChoice, serviceDateFor, slotInstant } from "@/lib/delivery-windows";
 
 export const orderInputSchema = z
   .object({
@@ -16,6 +17,10 @@ export const orderInputSchema = z
     neighborUnit: z.string().trim().max(50).optional(),
     colleagueLoc: z.string().trim().max(50).optional(),
     comment: z.string().trim().max(500).optional(),
+    // Delivery scheduling (§6.3): a concrete day + slot, validated in createOrder
+    // against the type's window, booking horizon and lead-time cutoff.
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Выберите дату"),
+    deliverySlot: z.string().regex(/^\d{2}:\d{2}$/, "Выберите время"),
     paymentMethod: z.literal("TRANSFER"), // Kaspi QR disabled in Phase 1 (§12)
     items: z
       .array(
@@ -54,20 +59,24 @@ function isUniqueViolation(e: unknown): boolean {
 }
 
 export async function createOrder(input: OrderInput): Promise<{ orderNumber: string }> {
-  const serviceDate = startOfDay(new Date());
+  // ── Delivery scheduling (§6.3): validate the chosen day + slot ───────────
+  const choice = validateChoice(input.deliveryType, input.date, input.deliverySlot, new Date());
+  if (!choice.ok) throw new OrderError(choice.reason, 400, "BAD_SLOT");
+  const serviceDate = serviceDateFor(input.date);
+  const scheduledFor = slotInstant(input.date, input.deliverySlot);
 
-  // ── Service rules (strict closed-day + soft cap) ─────────────────────────
-  const [settings, serviceDay, ordersToday] = await Promise.all([
+  // ── Service rules for the CHOSEN date (strict closed-day + soft cap) ─────
+  const [settings, serviceDay, ordersThatDay] = await Promise.all([
     prisma.settings.findUnique({ where: { id: "singleton" } }),
     prisma.serviceDay.findUnique({ where: { date: serviceDate } }),
     prisma.order.count({ where: { serviceDate } }),
   ]);
   const { isOpen, cap } = resolveServiceDay(serviceDay, settings?.dailyOrderCap ?? 0);
   if (!isOpen) {
-    throw new OrderError("Сегодня закрыто, готовим завтра 🌅", 409, "CLOSED");
+    throw new OrderError("В этот день закрыто — выберите другую дату 🌅", 409, "CLOSED");
   }
-  if (capState(ordersToday, cap) === "full") {
-    throw new OrderError("На сегодня заказы заполнены — приходите завтра 🌅", 409, "CAP_REACHED");
+  if (capState(ordersThatDay, cap) === "full") {
+    throw new OrderError("На этот день заказы заполнены — выберите другую дату 🌅", 409, "CAP_REACHED");
   }
 
   // ── Recompute each line from authoritative data ──────────────────────────
@@ -129,7 +138,7 @@ export async function createOrder(input: OrderInput): Promise<{ orderNumber: str
   // ── Persist (Order + items inserted atomically; NOT a cap lock) ──────────
   const mmdd = `${String(serviceDate.getMonth() + 1).padStart(2, "0")}${String(serviceDate.getDate()).padStart(2, "0")}`;
   for (let attempt = 0; attempt < 5; attempt++) {
-    const orderNumber = `${mmdd}-${String(ordersToday + 1 + attempt).padStart(2, "0")}`;
+    const orderNumber = `${mmdd}-${String(ordersThatDay + 1 + attempt).padStart(2, "0")}`;
     try {
       await prisma.order.create({
         data: {
@@ -142,6 +151,7 @@ export async function createOrder(input: OrderInput): Promise<{ orderNumber: str
           comment: input.comment || null,
           paymentMethod: "TRANSFER",
           serviceDate,
+          scheduledFor,
           subtotal: total,
           total,
           items: { create: orderItemsData },

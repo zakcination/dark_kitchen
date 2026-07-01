@@ -8,6 +8,7 @@ import { formatPrice } from "@/lib/format";
 import { useHydrated } from "@/lib/use-hydrated";
 import { loadCustomerMemory, saveCustomerMemory } from "@/lib/customer-memory";
 import { useLocation, LOCATION_LABEL } from "@/lib/location";
+import { bookableDates, formatDayLabel, COLLEAGUE_SLOT } from "@/lib/delivery-windows";
 
 type Delivery = "" | "NEIGHBOR" | "COLLEAGUE";
 
@@ -25,13 +26,25 @@ export default function CheckoutPage() {
   const [phone, setPhone] = useState(() => loadCustomerMemory().phone ?? "");
   const [where, setWhere] = useState(""); // neighborUnit | colleagueLoc
   const [comment, setComment] = useState("");
+  const [date, setDate] = useState(""); // YYYY-MM-DD (§6.3)
+  const [slot, setSlot] = useState(""); // HH:MM
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Choosing a delivery type recalls the remembered address for THAT type.
+  // Choosing a delivery type recalls the remembered address for THAT type and
+  // resets the schedule (windows differ: Асыл Тас slots vs fixed 09:15).
   function pickDelivery(d: Exclude<Delivery, "">) {
     setDelivery(d);
     setWhere((prev) => prev || (d === "NEIGHBOR" ? loadCustomerMemory().neighborUnit : loadCustomerMemory().colleagueLoc) || "");
+    const dates = bookableDates(d, new Date());
+    setDate(dates[0]?.dateISO ?? "");
+    setSlot(d === "COLLEAGUE" ? COLLEAGUE_SLOT : "");
+  }
+
+  function pickDate(d: string) {
+    setDate(d);
+    if (delivery === "COLLEAGUE") setSlot(COLLEAGUE_SLOT);
+    else setSlot(""); // slots differ per day (today may be partially closed)
   }
 
   if (!hydrated) return null;
@@ -49,7 +62,8 @@ export default function CheckoutPage() {
     );
   }
 
-  const canSubmit = delivery !== "" && name.trim() !== "" && where.trim() !== "" && !submitting;
+  const canSubmit =
+    delivery !== "" && name.trim() !== "" && where.trim() !== "" && date !== "" && slot !== "" && !submitting;
 
   async function submit() {
     setSubmitting(true);
@@ -65,6 +79,8 @@ export default function CheckoutPage() {
           neighborUnit: delivery === "NEIGHBOR" ? where : undefined,
           colleagueLoc: delivery === "COLLEAGUE" ? where : undefined,
           comment: comment || undefined,
+          date,
+          deliverySlot: slot,
           paymentMethod: "TRANSFER",
           items: lines.map((l) => ({ sku: l.sku, quantity: l.quantity, modifierIds: l.modifierIds })),
         }),
@@ -125,6 +141,53 @@ export default function CheckoutPage() {
           </button>
         )}
       </fieldset>
+
+      {/* Delivery schedule (§6.3): date chips + time window. Асыл Тас picks a
+          15-min slot 07:20–08:20; коллеги get one fixed 09:15 hand-off. */}
+      {delivery !== "" && (
+        <fieldset className="mb-5">
+          <legend className="mb-2 text-sm font-medium text-zinc-700">Когда доставить</legend>
+          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+            {bookableDates(delivery, new Date()).map((d) => (
+              <button
+                key={d.dateISO}
+                type="button"
+                onClick={() => pickDate(d.dateISO)}
+                aria-pressed={date === d.dateISO}
+                className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold transition-colors ${
+                  date === d.dateISO ? "bg-foreground text-white" : "bg-white text-muted shadow-soft"
+                }`}
+              >
+                {formatDayLabel(d.dateISO, new Date())}
+              </button>
+            ))}
+          </div>
+
+          {delivery === "NEIGHBOR" && date !== "" && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {(bookableDates("NEIGHBOR", new Date()).find((d) => d.dateISO === date)?.slots ?? []).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setSlot(s)}
+                  aria-pressed={slot === s}
+                  className={`rounded-full px-4 py-2 text-sm font-bold tabular-nums transition-colors ${
+                    slot === s ? "bg-accent text-white shadow-soft" : "bg-white text-foreground/70 shadow-soft"
+                  }`}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {delivery === "COLLEAGUE" && date !== "" && (
+            <div className="mt-3 rounded-2xl bg-accent-soft p-3.5 text-sm font-semibold text-foreground/80">
+              🚗 Выдача в <span className="font-bold tabular-nums">09:15</span> — когда Айгерим едет в офис
+            </div>
+          )}
+        </fieldset>
+      )}
 
       <div className="space-y-4">
         <Field label="Имя" value={name} onChange={setName} placeholder="Как вас зовут" />

@@ -77,7 +77,9 @@ export function ItemCustomizer({
   const [added, setAdded] = useState(false);
 
   // Bottom-bar meta pill: serving weight if known, else prep time.
-  const metaLabel = weightG != null ? `${weightG} г` : item.prepTimeMin != null ? `~${item.prepTimeMin} мин` : null;
+  // Meta pill shows serving weight only — prep time is kitchen-internal (§6.3:
+  // customers see delivery windows, not cooking estimates).
+  const metaLabel = weightG != null ? `${weightG} г` : null;
 
   function handleAdd() {
     const allMods = item.modifierGroups.flatMap((g) => g.modifiers);

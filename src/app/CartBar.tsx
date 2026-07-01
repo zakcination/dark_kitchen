@@ -27,7 +27,6 @@ export function CartBar() {
   // operator's personal cart is irrelevant there.
   if (pathname.startsWith("/kitchen") || pathname.startsWith("/admin")) return null;
 
-  const prepMin = lines.length * 2; // rough estimate: ~2 min per distinct line
   const thumb = lines[0] ? cutImageForSku(lines[0].sku) : undefined;
 
   return (
@@ -41,7 +40,7 @@ export function CartBar() {
           className="pointer-events-auto relative flex items-center gap-3 rounded-full bg-white py-2.5 pl-6 pr-3 shadow-soft transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
         >
           <span className="flex min-w-0 flex-1 flex-col items-center">
-            <span className="text-xs font-semibold text-muted">🕒 ~{prepMin} мин</span>
+            <span className="text-xs font-semibold text-muted">{count} шт · к оформлению</span>
             <span className="text-2xl font-extrabold leading-tight tabular-nums">
               {formatPrice(cartTotal(lines))}
             </span>

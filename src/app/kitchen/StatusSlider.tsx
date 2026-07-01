@@ -37,6 +37,20 @@ export function StatusSlider({
   const [frac, setFrac] = useState(0); // 0..1 knob travel while dragging
   const [dragging, setDragging] = useState(false);
 
+  // Magnet-back (render-time adjustments; the left-transition animates the return):
+  // 1) stage advanced → the NEW slide's knob sweeps from the right edge back to start;
+  // 2) request finished but stage did NOT advance (failed commit) → spring back too.
+  const [seenStatus, setSeenStatus] = useState(status);
+  const [seenPending, setSeenPending] = useState(pending);
+  if (status !== seenStatus) {
+    setSeenStatus(status);
+    setFrac(0);
+    setDragging(false);
+  } else if (pending !== seenPending) {
+    setSeenPending(pending);
+    if (!pending) setFrac(0);
+  }
+
   const idx = STAGES.findIndex((s) => s.status === status);
   const cur = STAGES[idx];
   const next = idx >= 0 && idx < STAGES.length - 1 ? STAGES[idx + 1] : null;

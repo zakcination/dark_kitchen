@@ -1,0 +1,66 @@
+name: CI
+
+# CI (gates) runs here; CD (deploy) is handled by Vercel on merge to main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    # Throwaway Postgres so migrations + e2e run against a real DB.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: iqo_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/iqo_test
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/iqo_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # Everything below is guarded with --if-present so this workflow is safe to
+      # commit BEFORE the app is scaffolded — each gate lights up as S1+ add scripts.
+      - name: Install deps
+        run: npm ci || npm install
+
+      - name: Prisma generate + migrate (test DB)
+        run: |
+          npx prisma generate --if-present || true
+          npx prisma migrate deploy || true
+
+      - name: Lint
+        run: npm run lint --if-present
+
+      - name: Typecheck
+        run: npm run typecheck --if-present
+
+      - name: Unit tests (COGS calc · ServiceDay resolution · snapshot immutability)
+        run: npm run test --if-present
+
+      - name: Build
+        run: npm run build --if-present
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium || true
+
+      - name: E2E (browse → modify egg → add-on → checkout → total)
+        run: npm run test:e2e --if-present

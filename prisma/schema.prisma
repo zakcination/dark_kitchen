@@ -17,14 +17,22 @@ datasource db {
 // Catalog
 // ─────────────────────────────────────────────────────────────────────────────
 
+enum IngredientCategory {
+  INGREDIENT
+  DESSERT
+  PACKAGING // included in COGS (Tab 5) but not a food ingredient
+}
+
 model Ingredient {
-  id           String   @id @default(cuid())
-  name         String   @unique // machine key, e.g. "sour_cream", "bread_slice"
-  displayName  String            // "Сметана"
-  unit         String            // "g" | "ml" | "pc"
-  costPerUnit  Float?            // ₸ per unit; NULL until known (§4 gate — do not invent)
-  isWholesale  Boolean  @default(false)
-  isBaseLocked Boolean  @default(false) // BASE_LOCKED: recipe + "Что внутри" only, NEVER a Modifier (§14.3)
+  id           String             @id @default(cuid())
+  name         String             @unique // machine key, e.g. "sour_cream", "bread_slice"
+  displayName  String // "Сметана"
+  unit         String // "PIECE" | "ML" | "PORTION" | "g"
+  category     IngredientCategory @default(INGREDIENT)
+  costPerUnit  Float? // ₸ per unit; NULL until known (§4 gate — do not invent)
+  supplier     String? // e.g. "Metro", "Kaspi", "Atyrau"
+  isWholesale  Boolean            @default(false)
+  isBaseLocked Boolean            @default(false) // BASE_LOCKED: recipe + "Что внутри" only, NEVER a Modifier (§14.3)
 
   recipeItems RecipeItem[]
   modifiers   Modifier[]
@@ -45,9 +53,10 @@ model MenuItem {
   name        String            // "Номер 1", "Сырники"
   description String?           // source for "Что внутри" text block
   basePrice   Int               // ₸ — DEMO until §12.6 resolved
+  prepTimeMin Int?              // kitchen prep estimate (menu_cost_sheet Tab 2)
   photoUrl    String?
   allergens   String[]          // always shown, never collapsed (§3)
-  isActive    Boolean  @default(true)
+  isActive    Boolean  @default(true) // publish gate: false while any BOM cost is null (§5.3)
   sortOrder   Int      @default(0)
 
   categoryId     String
@@ -77,8 +86,9 @@ model RecipeItem {
 // ─────────────────────────────────────────────────────────────────────────────
 
 enum ModifierType {
-  VISUAL_GRID // egg method — 5 photo options, one default preselected
-  TOGGLE // single on/off, e.g. "без сосиски"
+  VISUAL_GRID // egg method — photo options, single-select, one default preselected
+  RADIO // single-select, non-photo (e.g. Начинка, Размер)
+  TOGGLE // single on/off, e.g. "убрать сосиску"
   MULTI_TOGGLE // add-ons, each with priceDelta
 }
 

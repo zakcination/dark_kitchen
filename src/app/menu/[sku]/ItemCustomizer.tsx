@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import type { MenuItemDetail } from "@/lib/menu";
 import { formatPrice, formatDelta } from "@/lib/format";
+import { useCart } from "@/lib/cart";
 
 // Interactive detail (§3): live price recompute, no reload. Deltas shown only
 // when ≠ 0. BASE_LOCKED ingredients appear ONLY in "Что внутри" text — never as a
@@ -38,6 +40,20 @@ export function ItemCustomizer({ item }: { item: MenuItemDetail }) {
       else n.add(id);
       return n;
     });
+
+  const addToCart = useCart((s) => s.add);
+  const [added, setAdded] = useState(false);
+
+  function handleAdd() {
+    const allMods = item.modifierGroups.flatMap((g) => g.modifiers);
+    const ids = [...Object.values(single), ...toggled];
+    const summary = ids
+      .map((id) => allMods.find((m) => m.id === id)?.label)
+      .filter((l): l is string => Boolean(l))
+      .join(", ");
+    addToCart({ sku: item.sku, name: item.name, unitPrice: price, modifierIds: ids, modifierSummary: summary });
+    setAdded(true);
+  }
 
   const composition = item.recipe
     .filter((r) => r.ingredient.category !== "PACKAGING")
@@ -123,18 +139,23 @@ export function ItemCustomizer({ item }: { item: MenuItemDetail }) {
         </details>
       )}
 
-      {/* Sticky CTA — live price. Cart wiring is Step 3 (browse-only here). */}
-      <div className="fixed inset-x-0 bottom-0 border-t border-zinc-200 bg-white/90 p-4 backdrop-blur">
-        <div className="mx-auto flex max-w-2xl items-center gap-3">
-          <button
-            type="button"
-            disabled
-            title="Корзина появится на следующем шаге"
-            className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-foreground px-6 font-medium text-background disabled:opacity-60"
-          >
-            + Добавить в корзину {formatPrice(price)}
-          </button>
-        </div>
+      {/* Add to cart — live price (§3). Global cart bar (layout) persists across nav. */}
+      <div className="mt-2">
+        <button
+          type="button"
+          onClick={handleAdd}
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-6 font-medium text-background transition-opacity hover:opacity-90"
+        >
+          + Добавить в корзину {formatPrice(price)}
+        </button>
+        {added && (
+          <p className="mt-2 text-center text-sm text-zinc-500">
+            Добавлено.{" "}
+            <Link href="/cart" className="font-medium text-foreground underline">
+              Перейти в корзину
+            </Link>
+          </p>
+        )}
       </div>
     </div>
   );

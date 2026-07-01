@@ -67,7 +67,7 @@ const menu: Array<{
 }> = [
   { sku: "NOMER_1", name: "Домашний завтрак", cat: "HOT", basePrice: 1495, prepTimeMin: 3, allergens: ["яйцо", "глютен"], kcal: 520, proteinG: 24, fatG: 34, carbG: 28, weightG: 320, photoUrl: "/menu/nomer_1.webp" },
   { sku: "NOMER_3_CHICKEN", name: "Круассан с курицей", cat: "COLD", basePrice: 1495, prepTimeMin: 5, allergens: ["глютен", "яйцо", "молоко"], kcal: 470, proteinG: 22, fatG: 26, carbG: 38, weightG: 210, photoUrl: "/menu/nomer_3_chicken.webp" },
-  { sku: "NOMER_3_SALMON", name: "Круассан с сёмгой", cat: "COLD", basePrice: 1995, prepTimeMin: 6, allergens: ["глютен", "яйцо", "молоко", "рыба"], kcal: 510, proteinG: 25, fatG: 30, carbG: 37, weightG: 220, isSoldOut: true, photoUrl: "/menu/nomer_3_salmon.webp" },
+  { sku: "NOMER_3_SALMON", name: "Круассан с сёмгой", cat: "COLD", basePrice: 1995, prepTimeMin: 6, allergens: ["глютен", "яйцо", "молоко", "рыба"], kcal: 510, proteinG: 25, fatG: 30, carbG: 37, weightG: 220, photoUrl: "/menu/nomer_3_salmon.webp" },
   { sku: "SYRNIKI", name: "Сырники", cat: "HOT", basePrice: 1495, prepTimeMin: 2, allergens: ["глютен", "яйцо", "молоко"], kcal: 287, proteinG: 20.1, fatG: 11.1, carbG: 26.7, weightG: 150, photoUrl: "/menu/syrniki.webp" },
 ];
 

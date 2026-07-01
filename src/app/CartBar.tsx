@@ -5,14 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCart, cartTotal, cartCount } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
 import { useHydrated } from "@/lib/use-hydrated";
-
-// Known cut-out thumbnails by SKU (the seeded photography set). Fallback: no thumbnail.
-const CUT_BY_SKU: Record<string, string> = {
-  NOMER_1: "nomer_1.webp",
-  NOMER_3_CHICKEN: "nomer_3_chicken.webp",
-  NOMER_3_SALMON: "nomer_3_salmon.webp",
-  SYRNIKI: "syrniki.webp",
-};
+import { cutImageForSku } from "@/lib/product-images";
 
 // Floating cart pill (Drinkit-style) that persists across navigation (§3):
 // prep-time estimate + bold total + a circular thumbnail of the first line,
@@ -35,7 +28,7 @@ export function CartBar() {
   if (pathname.startsWith("/kitchen") || pathname.startsWith("/admin")) return null;
 
   const prepMin = lines.length * 2; // rough estimate: ~2 min per distinct line
-  const thumb = lines[0] ? CUT_BY_SKU[lines[0].sku] : undefined;
+  const thumb = lines[0] ? cutImageForSku(lines[0].sku) : undefined;
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-6">
@@ -56,7 +49,7 @@ export function CartBar() {
           {thumb && (
             <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-canvas p-1.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/menu/cut/${thumb}`} alt="" className="h-full w-full object-contain" />
+              <img src={thumb} alt="" className="h-full w-full object-contain" />
             </span>
           )}
         </Link>

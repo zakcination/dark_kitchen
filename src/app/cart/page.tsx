@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCart, cartTotal } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
 import { useHydrated } from "@/lib/use-hydrated";
+import { cutImageForSku } from "@/lib/product-images";
 
 export default function CartPage() {
   const lines = useCart((s) => s.lines);
@@ -13,58 +14,99 @@ export default function CartPage() {
   if (!hydrated) return null;
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 py-8 pb-28">
-      <header className="mb-6 flex items-baseline justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Корзина</h1>
-        <Link href="/menu" className="text-sm text-zinc-500 hover:underline">
-          ← Меню
+    <main className="mx-auto w-full max-w-2xl px-4 py-6 pb-32">
+      <header className="mb-5 flex items-baseline justify-between">
+        <h1 className="text-2xl font-extrabold tracking-tight">Корзина</h1>
+        <Link href="/menu" className="text-sm font-semibold text-muted">
+          ← меню
         </Link>
       </header>
 
       {lines.length === 0 ? (
-        <p className="text-zinc-500">
-          Пусто.{" "}
-          <Link href="/menu" className="font-medium text-foreground underline">
+        <div className="rounded-3xl bg-white p-8 text-center shadow-soft">
+          <p className="text-4xl">🥞</p>
+          <p className="mt-3 font-bold">Пока пусто</p>
+          <Link
+            href="/menu"
+            className="btn-primary mt-5 inline-flex h-12 items-center justify-center rounded-full px-6 font-bold text-white"
+          >
             Выбрать завтрак
           </Link>
-        </p>
+        </div>
       ) : (
         <>
           <ul className="space-y-3">
-            {lines.map((l) => (
-              <li key={l.key} className="flex items-start justify-between gap-4 rounded-2xl border border-zinc-200 p-4">
-                <div className="min-w-0">
-                  <div className="font-medium">{l.name}</div>
-                  {l.modifierSummary && <div className="mt-0.5 text-sm text-zinc-500">{l.modifierSummary}</div>}
-                  <div className="mt-2 inline-flex items-center gap-2">
-                    <button onClick={() => setQty(l.key, l.quantity - 1)} className="size-8 rounded-full border border-zinc-300 text-lg leading-none">
-                      −
-                    </button>
-                    <span className="w-6 text-center tabular-nums">{l.quantity}</span>
-                    <button onClick={() => setQty(l.key, l.quantity + 1)} className="size-8 rounded-full border border-zinc-300 text-lg leading-none">
-                      +
-                    </button>
-                    <button onClick={() => remove(l.key)} className="ml-2 text-sm text-zinc-400 hover:text-zinc-600 hover:underline">
-                      удалить
-                    </button>
+            {lines.map((l) => {
+              const cut = cutImageForSku(l.sku);
+              return (
+                <li key={l.key} className="flex items-center gap-3 rounded-3xl bg-white p-4 shadow-soft">
+                  <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-canvas p-1.5">
+                    {cut ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={cut} alt="" className="h-full w-full object-contain" />
+                    ) : (
+                      <span aria-hidden className="text-2xl">🍽️</span>
+                    )}
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="line-clamp-2 font-bold leading-tight">{l.name}</div>
+                    {l.modifierSummary && (
+                      <div className="mt-0.5 truncate text-xs font-semibold text-muted">{l.modifierSummary}</div>
+                    )}
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <span className="text-sm font-bold tabular-nums text-foreground/80">
+                        {formatPrice(l.unitPrice * l.quantity)}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label="Меньше"
+                          onClick={() => setQty(l.key, l.quantity - 1)}
+                          className="flex size-8 items-center justify-center rounded-full bg-canvas font-bold transition-colors hover:bg-hairline"
+                        >
+                          −
+                        </button>
+                        <span className="w-5 text-center text-sm font-bold tabular-nums">{l.quantity}</span>
+                        <button
+                          type="button"
+                          aria-label="Больше"
+                          onClick={() => setQty(l.key, l.quantity + 1)}
+                          className="flex size-8 items-center justify-center rounded-full bg-canvas font-bold transition-colors hover:bg-hairline"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className="shrink-0 font-medium tabular-nums">{formatPrice(l.unitPrice * l.quantity)}</div>
-              </li>
-            ))}
+
+                  <button
+                    type="button"
+                    aria-label="Удалить позицию"
+                    onClick={() => remove(l.key)}
+                    className="flex size-8 shrink-0 items-center justify-center self-start rounded-full bg-coral-soft text-xs text-coral transition-colors hover:bg-coral hover:text-white"
+                  >
+                    ✕
+                  </button>
+                </li>
+              );
+            })}
           </ul>
 
-          <div className="mt-6 flex items-center justify-between border-t border-zinc-200 pt-4">
-            <span className="text-zinc-500">Итого</span>
-            <span className="text-lg font-semibold tabular-nums">{formatPrice(cartTotal(lines))}</span>
+          {/* Fixed bottom bar: total chip + blue CTA (same pattern as the detail page). */}
+          <div className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-canvas via-canvas/95 to-transparent px-4 pb-4 pt-6">
+            <div className="mx-auto flex max-w-2xl items-center gap-1.5 rounded-full bg-zinc-200/70 p-1.5 backdrop-blur">
+              <span className="flex h-[46px] shrink-0 items-center rounded-full bg-white px-5 text-sm font-bold tabular-nums">
+                {formatPrice(cartTotal(lines))}
+              </span>
+              <Link
+                href="/checkout"
+                className="btn-primary flex h-[46px] flex-1 items-center justify-center rounded-full font-bold text-white"
+              >
+                Оформить заказ
+              </Link>
+            </div>
           </div>
-
-          <Link
-            href="/checkout"
-            className="mt-6 flex h-12 w-full items-center justify-center rounded-full bg-foreground px-6 font-medium text-background transition-opacity hover:opacity-90"
-          >
-            Оформить заказ
-          </Link>
         </>
       )}
     </main>

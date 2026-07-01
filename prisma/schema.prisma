@@ -1,0 +1,230 @@
+// Technical Spec v2.1 §2 — data model. Prisma 7 (prisma-client generator).
+// Datasource URL is configured in prisma.config.ts (not here), per Prisma 7.
+// Money is stored as whole ₸ (Int). costPerUnit is Float (₸ per unit); nullable
+// where cost is unknown (§4 gate — never invent). OrderItem COGS is snapshotted
+// and immutable after creation (§14.4).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Catalog
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Ingredient {
+  id           String   @id @default(cuid())
+  name         String   @unique // machine key, e.g. "sour_cream", "bread_slice"
+  displayName  String            // "Сметана"
+  unit         String            // "g" | "ml" | "pc"
+  costPerUnit  Float?            // ₸ per unit; NULL until known (§4 gate — do not invent)
+  isWholesale  Boolean  @default(false)
+  isBaseLocked Boolean  @default(false) // BASE_LOCKED: recipe + "Что внутри" only, NEVER a Modifier (§14.3)
+
+  recipeItems RecipeItem[]
+  modifiers   Modifier[]
+  purchases   PurchaseLog[]
+}
+
+model Category {
+  id        String @id @default(cuid())
+  name      String @unique // "Эксклюзив", "Завтраки", ...
+  sortOrder Int    @default(0) // Эксклюзив = 0 (always first, §5.1/§5.2)
+
+  items MenuItem[]
+}
+
+model MenuItem {
+  id          String   @id @default(cuid())
+  sku         String   @unique
+  name        String            // "Номер 1", "Сырники"
+  description String?           // source for "Что внутри" text block
+  basePrice   Int               // ₸ — DEMO until §12.6 resolved
+  photoUrl    String?
+  allergens   String[]          // always shown, never collapsed (§3)
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+
+  categoryId     String
+  category       Category        @relation(fields: [categoryId], references: [id])
+  recipe         RecipeItem[]
+  modifierGroups ModifierGroup[]
+  exclusive      Exclusive?
+  orderItems     OrderItem[]
+
+  @@index([categoryId])
+}
+
+model RecipeItem {
+  id       String @id @default(cuid())
+  quantity Float  // in ingredient.unit
+
+  menuItemId   String
+  menuItem     MenuItem   @relation(fields: [menuItemId], references: [id])
+  ingredientId String
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@unique([menuItemId, ingredientId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Modifiers / customization (§3)
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum ModifierType {
+  VISUAL_GRID // egg method — 5 photo options, one default preselected
+  TOGGLE // single on/off, e.g. "без сосиски"
+  MULTI_TOGGLE // add-ons, each with priceDelta
+}
+
+model ModifierGroup {
+  id        String       @id @default(cuid())
+  name      String       // "Способ приготовления яйца", "Добавки"
+  type      ModifierType
+  required  Boolean      @default(false)
+  minSelect Int          @default(0)
+  maxSelect Int? // null = unlimited
+  sortOrder Int          @default(0)
+
+  menuItemId String
+  menuItem   MenuItem   @relation(fields: [menuItemId], references: [id])
+  modifiers  Modifier[]
+
+  @@index([menuItemId])
+}
+
+model Modifier {
+  id            String  @id @default(cuid())
+  label         String  // "Глазунья", "Авокадо"
+  photoUrl      String? // required for VISUAL_GRID options
+  priceDelta    Int     @default(0) // ₸; shown to user ONLY when ≠ 0 (§3)
+  ingredientQty Float?
+  isDefault     Boolean @default(false) // VISUAL_GRID default selection
+  sortOrder     Int     @default(0)
+
+  groupId String
+  group   ModifierGroup @relation(fields: [groupId], references: [id])
+  // INVARIANT (§14.3): ingredientId must never reference a BASE_LOCKED ingredient.
+  ingredientId String?
+  ingredient   Ingredient? @relation(fields: [ingredientId], references: [id])
+
+  @@index([groupId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Orders (§6)
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum OrderStatus {
+  NEW
+  ACCEPTED
+  COOKING
+  READY
+  DELIVERED
+  CANCELLED
+}
+
+enum DeliveryType {
+  NEIGHBOR // сосед
+  COLLEAGUE // коллега
+}
+
+enum PaymentMethod {
+  TRANSFER // Перевод (active)
+  KASPI_QR // visible but disabled in Phase 1 (§12)
+}
+
+model Order {
+  id          String      @id @default(cuid())
+  orderNumber String      @unique // human code, per-day sequence (§6.4)
+  status      OrderStatus @default(NEW)
+
+  deliveryType DeliveryType
+  customerName String
+  phone        String?
+  neighborUnit String? // apartment/door (сосед)
+  colleagueLoc String? // floor/desk/office (коллега)
+  comment      String? // per-order comment (§3 pattern 3)
+
+  paymentMethod PaymentMethod @default(TRANSFER)
+  scheduledFor  DateTime? // morning slot (§6.3)
+  serviceDate   DateTime // date-only; ties to ServiceDay (§6.1)
+
+  subtotal  Int
+  total     Int
+  createdAt DateTime @default(now())
+
+  items OrderItem[]
+
+  @@index([serviceDate])
+}
+
+model OrderItem {
+  id           String @id @default(cuid())
+  nameSnapshot String // item name at order time
+  quantity     Int    @default(1)
+
+  // snapshot of chosen modifiers: [{groupId,label,priceDelta,ingredientId,qty}]
+  selectedModifiers Json
+
+  unitPrice Int // price incl. modifiers, snapshot
+  unitCogs  Int // COGS snapshot — IMMUTABLE after creation (§14.4)
+  lineCogs  Int // unitCogs * quantity — IMMUTABLE
+
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id])
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+
+  @@index([orderId])
+  @@index([menuItemId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Service rules, settings, purchasing (§6.1, §8, §14.1)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ServiceDay {
+  id          String   @id @default(cuid())
+  date        DateTime @unique // date-only; source of truth for open/closed + cap (§14.1)
+  isClosed    Boolean  @default(false)
+  capOverride Int? // null ⇒ use Settings.dailyOrderCap
+  // ordersToday is DERIVED (count of Orders on this date), not stored — avoids drift.
+}
+
+model Settings {
+  id                    String  @id @default("singleton")
+  dailyOrderCap         Int     @default(0) // soft limit (§6.1, ARCH D1)
+  capTolerance          Int     @default(0) // optional hard ceiling = cap + tolerance
+  laborRatePerHour      Int     @default(2000) // ₸/person-hour — DEMO placeholder (§4 gate 2)
+  kitchenPassphraseHash String? // bcrypt; seeded from INITIAL_KITCHEN_PASSPHRASE (§1.2)
+  pricingIsDemo         Boolean @default(true) // §12.6 — blocks silent go-live
+  telegramEnabled       Boolean @default(true)
+}
+
+model PurchaseLog {
+  id        String   @id @default(cuid())
+  quantity  Float // units purchased
+  totalCost Int // ₸ paid
+  createdAt DateTime @default(now())
+
+  ingredientId String
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+  // On insert: recompute ingredient.costPerUnit (§4.3). Does NOT touch historical OrderItems.
+
+  @@index([ingredientId])
+}
+
+model Exclusive {
+  id             String   @id @default(cuid())
+  availableFrom  DateTime
+  availableUntil DateTime // auto-hide when now() > this (query filter, §5.2)
+
+  menuItemId String   @unique
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+}

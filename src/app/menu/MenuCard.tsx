@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { formatPrice } from "@/lib/format";
+import { track } from "@/lib/analytics";
 
 export type CardItem = {
   sku: string;
@@ -125,7 +126,10 @@ function SoldOutCard({ item }: { item: CardItem }) {
         </div>
         <button
           type="button"
-          onClick={() => setNotified(true)}
+          onClick={() => {
+            track("SOLD_OUT_NOTIFY", { sku: item.sku });
+            setNotified(true);
+          }}
           disabled={notified}
           className={`w-full rounded-full bg-canvas px-4 py-2.5 text-sm font-bold transition-colors disabled:opacity-80 ${
             notified ? "text-fresh" : "text-foreground hover:bg-hairline"

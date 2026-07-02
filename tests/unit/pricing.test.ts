@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcUnitPrice, calcUnitCogs } from "@/lib/pricing";
+import { calcUnitPrice, calcUnitCogs, calcQuantityPriceDelta } from "@/lib/pricing";
 
 describe("calcUnitPrice", () => {
   it("adds deltas to base (Option-A finals stay xx95)", () => {
@@ -50,5 +50,24 @@ describe("calcUnitCogs (spec §9 — includes BASE_LOCKED)", () => {
   it("rounds only the final unit COGS, not intermediates", () => {
     // 0.3×163 + 0.1×42 = 48.9 + 4.2 = 53.1 → 53 (not 49+4=53 by luck; verify half-up)
     expect(calcUnitCogs([{ quantity: 0.3, costPerUnit: 163 }, { quantity: 0.1, costPerUnit: 42 }]).cogs).toBe(53);
+  });
+});
+
+describe("calcQuantityPriceDelta (portion steppers — sausage/eggs/toast)", () => {
+  it("charges nothing at the included default", () => {
+    expect(calcQuantityPriceDelta(1, 1, 200)).toBe(0); // 1 sausage included, selected 1
+    expect(calcQuantityPriceDelta(2, 2, 150)).toBe(0); // 2 eggs included, selected 2
+  });
+
+  it("charges per unit ABOVE included", () => {
+    expect(calcQuantityPriceDelta(3, 2, 150)).toBe(150); // 1 extra egg
+    expect(calcQuantityPriceDelta(4, 2, 150)).toBe(300); // 2 extra eggs
+    expect(calcQuantityPriceDelta(2, 1, 200)).toBe(200); // 1 extra sausage
+  });
+
+  it("refunds per unit BELOW included (removal discount, matches the old toggle precedent)", () => {
+    expect(calcQuantityPriceDelta(0, 1, 200)).toBe(-200); // no sausage
+    expect(calcQuantityPriceDelta(0, 1, 100)).toBe(-100); // no toast
+    expect(calcQuantityPriceDelta(1, 2, 150)).toBe(-150); // 1 fewer egg
   });
 });

@@ -1,16 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { useCart, cartTotal } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cutImageForSku } from "@/lib/product-images";
+import { track } from "@/lib/analytics";
 
 export default function CartPage() {
   const lines = useCart((s) => s.lines);
   const setQty = useCart((s) => s.setQty);
   const remove = useCart((s) => s.remove);
   const hydrated = useHydrated();
+
+  // Hooks run unconditionally (rules-of-hooks) — the early return below only
+  // gates rendering, not this effect's registration.
+  useEffect(() => {
+    if (hydrated) track("PAGE_VIEW", { path: "/cart" });
+  }, [hydrated]);
+
   if (!hydrated) return null;
 
   return (
@@ -83,7 +92,10 @@ export default function CartPage() {
                   <button
                     type="button"
                     aria-label="Удалить позицию"
-                    onClick={() => remove(l.key)}
+                    onClick={() => {
+                      track("REMOVE_FROM_CART", { sku: l.sku });
+                      remove(l.key);
+                    }}
                     className="flex size-8 shrink-0 items-center justify-center self-start rounded-full bg-coral-soft text-xs text-coral transition-colors hover:bg-coral hover:text-white"
                   >
                     ✕

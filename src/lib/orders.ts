@@ -5,7 +5,7 @@
 //   • COGS: snapshotted onto OrderItem, immutable after creation (§14.4)
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { calcUnitPrice, calcUnitCogs, type CostContribution } from "@/lib/pricing";
+import { calcUnitPrice, calcUnitCogs, calcQuantityPriceDelta, type CostContribution } from "@/lib/pricing";
 import { resolveServiceDay, capState } from "@/lib/service-day";
 import { validateChoice, serviceDateFor, slotInstant } from "@/lib/delivery-windows";
 import { notifyOperatorNewOrder } from "@/lib/telegram";
@@ -29,11 +29,17 @@ export const orderInputSchema = z
         z.object({
           sku: z.string().max(100),
           quantity: z.number().int().min(1).max(20),
-          modifierIds: z.array(z.string().max(100)).max(30).default([]),
+          // QUANTITY-group modifiers encode their selected count by REPEATING the
+          // same modifier id N times (e.g. sausage id ×3 = "3 sausages"). All
+          // other modifier types use plain presence (id appears 0 or 1 times).
+          modifierIds: z.array(z.string().max(100)).max(60).default([]),
         }),
       )
       .min(1, "Корзина пуста")
       .max(50, "Слишком много позиций"),
+    // Analytics linking only (§ behavior analytics) — never required, never
+    // trusted for anything money-related.
+    sessionKey: z.string().max(100).optional(),
   })
   .refine((d) => (d.deliveryType === "NEIGHBOR" ? !!d.neighborUnit : true), {
     message: "Укажите квартиру",
@@ -97,38 +103,67 @@ export async function createOrder(input: OrderInput): Promise<{ orderNumber: str
     if (!item) throw new OrderError(`Позиция недоступна: ${line.sku}`, 400, "ITEM_UNAVAILABLE");
 
     const validModifiers = new Map(item.modifierGroups.flatMap((g) => g.modifiers.map((m) => [m.id, { m, g }])));
-    const selectedIds = new Set(line.modifierIds);
-    for (const id of selectedIds) {
+    for (const id of line.modifierIds) {
       if (!validModifiers.has(id)) throw new OrderError("Недопустимая опция", 400, "BAD_MODIFIER");
     }
-    // Cardinality: keep the required single-select "exactly one" gate, and ALSO
-    // enforce each group's minSelect/maxSelect so optional single-selects and
-    // capped multi-toggles can't be over-stacked from a crafted client payload.
+    // Count occurrences per id — QUANTITY groups encode their stepper value as
+    // repeats of their single modifier's id; every other type must appear 0/1.
+    const counts = new Map<string, number>();
+    for (const id of line.modifierIds) counts.set(id, (counts.get(id) ?? 0) + 1);
+
+    const selectedDeltas: number[] = [];
+    const modContribs: CostContribution[] = [];
+    const selectedModifiers: { groupId: string; label: string; priceDelta: number; qty?: number }[] = [];
+
     for (const g of item.modifierGroups) {
-      const chosen = g.modifiers.filter((m) => selectedIds.has(m.id)).length;
-      if (g.required && (g.type === "VISUAL_GRID" || g.type === "RADIO") && chosen !== 1) {
+      if (g.type === "QUANTITY") {
+        const mod = g.modifiers[0]; // exactly one Modifier row per QUANTITY group
+        if (!mod) continue;
+        const qty = counts.get(mod.id) ?? 0;
+        if (qty < g.minSelect || (g.maxSelect != null && qty > g.maxSelect)) {
+          throw new OrderError(`Некорректное количество: ${g.name}`, 400, "BAD_QUANTITY");
+        }
+        const delta = calcQuantityPriceDelta(qty, mod.includedQty, mod.priceDelta);
+        if (delta !== 0) selectedDeltas.push(delta);
+        if (mod.ingredient && mod.ingredientQty != null) {
+          modContribs.push({ quantity: qty * mod.ingredientQty, costPerUnit: mod.ingredient.costPerUnit });
+        }
+        if (qty !== mod.includedQty) selectedModifiers.push({ groupId: g.id, label: mod.label, priceDelta: delta, qty });
+        continue;
+      }
+
+      // Cardinality: keep the required single-select "exactly one" gate, and ALSO
+      // enforce each group's minSelect/maxSelect so optional single-selects and
+      // capped multi-toggles can't be over-stacked from a crafted client payload.
+      const chosen = g.modifiers.filter((m) => (counts.get(m.id) ?? 0) >= 1);
+      for (const m of chosen) {
+        if ((counts.get(m.id) ?? 0) > 1) throw new OrderError("Недопустимая опция", 400, "BAD_MODIFIER");
+      }
+      if (g.required && (g.type === "VISUAL_GRID" || g.type === "RADIO") && chosen.length !== 1) {
         throw new OrderError(`Выберите: ${g.name}`, 400, "MISSING_REQUIRED");
       }
-      if (chosen < g.minSelect) throw new OrderError(`Выберите: ${g.name}`, 400, "MISSING_REQUIRED");
-      if (g.maxSelect != null && chosen > g.maxSelect) {
+      if (chosen.length < g.minSelect) throw new OrderError(`Выберите: ${g.name}`, 400, "MISSING_REQUIRED");
+      if (g.maxSelect != null && chosen.length > g.maxSelect) {
         throw new OrderError(`Слишком много опций: ${g.name}`, 400, "TOO_MANY_MODIFIERS");
+      }
+      for (const m of chosen) {
+        selectedDeltas.push(m.priceDelta);
+        if (m.ingredient && m.ingredientQty != null) {
+          modContribs.push({ quantity: m.ingredientQty, costPerUnit: m.ingredient.costPerUnit });
+        }
+        selectedModifiers.push({ groupId: m.groupId, label: m.label, priceDelta: m.priceDelta });
       }
     }
 
-    const selected = [...selectedIds].map((id) => validModifiers.get(id)!.m);
-    const unitPrice = calcUnitPrice(item.basePrice, selected.map((m) => m.priceDelta));
-
+    const unitPrice = calcUnitPrice(item.basePrice, selectedDeltas);
     const recipeContribs: CostContribution[] = item.recipe.map((r) => ({ quantity: r.quantity, costPerUnit: r.ingredient.costPerUnit }));
-    const modContribs: CostContribution[] = selected
-      .filter((m) => m.ingredient && m.ingredientQty != null)
-      .map((m) => ({ quantity: m.ingredientQty!, costPerUnit: m.ingredient!.costPerUnit }));
     const { cogs: unitCogs } = calcUnitCogs(recipeContribs, modContribs);
 
     return {
       menuItemId: item.id,
       nameSnapshot: item.name,
       quantity: line.quantity,
-      selectedModifiers: selected.map((m) => ({ groupId: m.groupId, label: m.label, priceDelta: m.priceDelta })),
+      selectedModifiers,
       unitPrice,
       unitCogs,
       lineCogs: unitCogs * line.quantity,
@@ -136,6 +171,11 @@ export async function createOrder(input: OrderInput): Promise<{ orderNumber: str
   });
 
   const total = orderItemsData.reduce((sum, it) => sum + it.unitPrice * it.quantity, 0);
+
+  // Analytics linking (best-effort): resolve the browsing session, if any.
+  const session = input.sessionKey
+    ? await prisma.visitSession.findUnique({ where: { sessionKey: input.sessionKey }, select: { id: true } })
+    : null;
 
   // ── Persist (Order + items inserted atomically; NOT a cap lock) ──────────
   const mmdd = `${String(serviceDate.getMonth() + 1).padStart(2, "0")}${String(serviceDate.getDate()).padStart(2, "0")}`;
@@ -156,6 +196,7 @@ export async function createOrder(input: OrderInput): Promise<{ orderNumber: str
           scheduledFor,
           subtotal: total,
           total,
+          sessionId: session?.id,
           items: { create: orderItemsData },
         },
       });

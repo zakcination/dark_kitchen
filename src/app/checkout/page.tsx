@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCart, cartTotal } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
@@ -9,6 +9,7 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { loadCustomerMemory, saveCustomerMemory, saveLastOrder } from "@/lib/customer-memory";
 import { useLocation, LOCATION_LABEL } from "@/lib/location";
 import { bookableDates, formatDayLabel, COLLEAGUE_SLOT } from "@/lib/delivery-windows";
+import { track, getSessionKey } from "@/lib/analytics";
 
 type Delivery = "" | "NEIGHBOR" | "COLLEAGUE";
 
@@ -47,6 +48,13 @@ export default function CheckoutPage() {
     else setSlot(""); // slots differ per day (today may be partially closed)
   }
 
+  // Funnel entry point: fires once the cart-with-items checkout view actually
+  // renders. Hooks run unconditionally — the early returns below only gate render.
+  useEffect(() => {
+    if (hydrated && lines.length > 0) track("CHECKOUT_VIEW", { path: "/checkout" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
+
   if (!hydrated) return null;
 
   if (lines.length === 0) {
@@ -83,13 +91,18 @@ export default function CheckoutPage() {
           deliverySlot: slot,
           paymentMethod: "TRANSFER",
           items: lines.map((l) => ({ sku: l.sku, quantity: l.quantity, modifierIds: l.modifierIds })),
+          sessionKey: getSessionKey(),
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.message ?? "Не удалось оформить заказ. Проверьте поля.");
+        // Drop-off signal: WHY the order didn't go through (closed day, cap
+        // reached, bad slot, validation) — the whole point of tracking this.
+        track("ORDER_BLOCKED", { meta: { reason: data.error ?? "UNKNOWN" } });
         return;
       }
+      track("ORDER_PLACED", { meta: { orderNumber: data.orderNumber, total: cartTotal(lines) } });
       // Remember the customer for next time (memory = faster repeat orders).
       saveCustomerMemory({
         name,
@@ -111,6 +124,7 @@ export default function CheckoutPage() {
       router.push(`/order/${data.orderNumber}`);
     } catch {
       setError("Сеть недоступна. Попробуйте ещё раз.");
+      track("ORDER_BLOCKED", { meta: { reason: "NETWORK" } });
     } finally {
       setSubmitting(false);
     }

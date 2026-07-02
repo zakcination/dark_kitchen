@@ -5,6 +5,7 @@ import { MenuTabs } from "./MenuTabs";
 import { LocationHeader } from "./LocationHeader";
 import { MenuCard, type CardItem } from "./MenuCard";
 import { RepeatOrder } from "./RepeatOrder";
+import { PageViewTracker } from "../PageViewTracker";
 
 // Dynamic: menu depends on publish/exclusive state and current time (§5.2).
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ export default async function MenuPage() {
 
   return (
     <main className="mx-auto w-full max-w-2xl px-4 pb-32">
+      <PageViewTracker path="/menu" />
       <LocationHeader />
 
       <RepeatOrder />

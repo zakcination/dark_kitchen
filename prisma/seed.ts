@@ -16,7 +16,7 @@ const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
 
 type IngCat = "INGREDIENT" | "DESSERT" | "PACKAGING";
-type ModType = "VISUAL_GRID" | "RADIO" | "TOGGLE" | "MULTI_TOGGLE";
+type ModType = "VISUAL_GRID" | "RADIO" | "TOGGLE" | "MULTI_TOGGLE" | "QUANTITY";
 
 // ── Ingredients / packaging (Tab: BOM + costs) ───────────────────────────────
 const ingredients: Array<{
@@ -72,11 +72,13 @@ const menu: Array<{
 ];
 
 // ── Recipes (BOM) — quantities per sheet. Packaging included (COGS). ──
+// NOTE: NOMER_1's eggs/sausage/toast are NOT here — they're QUANTITY modifiers
+// below (customer-adjustable steppers) whose default selection reproduces the
+// exact same COGS this recipe used to contribute (2 eggs + 1 sausage + 1 toast).
 const recipes: Record<string, Array<{ key: string; quantity: number }>> = {
   NOMER_1: [
-    { key: "egg", quantity: 2 }, { key: "sausage", quantity: 1 },
     { key: "cucumber", quantity: 0.5 }, { key: "tomato", quantity: 0.5 },
-    { key: "bread_slice", quantity: 1 }, { key: "container", quantity: 1 },
+    { key: "container", quantity: 1 },
   ],
   NOMER_3_CHICKEN: [
     { key: "puff_pastry", quantity: 1 }, { key: "cream_cheese", quantity: 0.3 },
@@ -98,39 +100,73 @@ const recipes: Record<string, Array<{ key: string; quantity: number }>> = {
 };
 
 // ── Modifiers (Option A: round-hundred deltas → every final ends in 95) ──
-type ModOption = { label: string; priceDelta: number; ingredientKey?: string; ingredientQty?: number; isDefault?: boolean; photoUrl?: string };
-type ModGroup = { name: string; type: ModType; required: boolean; single: boolean; options: ModOption[] };
+// photoUrl on options uses dedicated generated icons (public/menu/icons/*.webp,
+// see docs/icon-prompts.md) — never the full dish photos.
+type ModOption = {
+  label: string;
+  priceDelta: number;
+  ingredientKey?: string;
+  ingredientQty?: number;
+  isDefault?: boolean;
+  photoUrl?: string;
+  includedQty?: number; // QUANTITY only: units already baked into basePrice
+};
+type ModGroup = {
+  name: string;
+  type: ModType;
+  required: boolean;
+  single: boolean;
+  options: ModOption[];
+  minQty?: number; // QUANTITY only: stepper lower bound
+  maxQty?: number; // QUANTITY only: stepper upper bound
+};
 const modifiers: Record<string, ModGroup[]> = {
   NOMER_1: [
     { name: "Способ яиц", type: "VISUAL_GRID", required: true, single: true, options: [
-      { label: "Глазунья", priceDelta: 0, isDefault: true, photoUrl: "/menu/nomer_1.webp" },
-      { label: "Скрэмбл", priceDelta: 0, photoUrl: "/menu/nomer_1_scramble.webp" },
-      { label: "Варёные", priceDelta: 0, photoUrl: "/menu/nomer_1_boiled.webp" },
-      { label: "Пашот", priceDelta: 100 }, { label: "Омлет", priceDelta: 100 },
+      { label: "Глазунья", priceDelta: 0, isDefault: true, photoUrl: "/menu/icons/fried_egg.webp" },
+      { label: "Скрэмбл", priceDelta: 0, photoUrl: "/menu/icons/scrambled_egg.webp" },
+      { label: "Варёные", priceDelta: 0, photoUrl: "/menu/icons/boiled_egg.webp" },
+      { label: "Пашот", priceDelta: 100, photoUrl: "/menu/icons/poached_egg.webp" },
+      { label: "Омлет", priceDelta: 100, photoUrl: "/menu/icons/omelette.webp" },
     ]},
-    { name: "Сосиска", type: "TOGGLE", required: false, single: true, options: [
-      { label: "Убрать сосиску", priceDelta: -200, ingredientKey: "sausage", ingredientQty: -1 },
+    // Quantity steppers (§ portions): each defaults to exactly what the OLD fixed
+    // recipe used to include, so default-selection COGS/price is unchanged.
+    { name: "Яйца", type: "QUANTITY", required: false, single: false, minQty: 1, maxQty: 4, options: [
+      { label: "Яйцо", priceDelta: 150, ingredientKey: "egg", ingredientQty: 1, includedQty: 2, photoUrl: "/menu/icons/fried_egg.webp" },
+    ]},
+    { name: "Сосиска", type: "QUANTITY", required: false, single: false, minQty: 0, maxQty: 3, options: [
+      { label: "Сосиска", priceDelta: 200, ingredientKey: "sausage", ingredientQty: 1, includedQty: 1, photoUrl: "/menu/icons/sausage.webp" },
+    ]},
+    { name: "Хлеб (тост)", type: "QUANTITY", required: false, single: false, minQty: 0, maxQty: 3, options: [
+      { label: "Хлеб (тост)", priceDelta: 100, ingredientKey: "bread_slice", ingredientQty: 1, includedQty: 1, photoUrl: "/menu/icons/toast.webp" },
     ]},
     { name: "Добавки", type: "MULTI_TOGGLE", required: false, single: false, options: [
-      { label: "Сыр", priceDelta: 200, ingredientKey: "cream_cheese", ingredientQty: 0.3 },
-      { label: "Авокадо", priceDelta: 300 }, { label: "Бекон", priceDelta: 200 },
+      { label: "Сыр", priceDelta: 200, ingredientKey: "cream_cheese", ingredientQty: 0.3, photoUrl: "/menu/icons/cream_cheese.webp" },
+      { label: "Авокадо", priceDelta: 300, photoUrl: "/menu/icons/avocado.webp" },
+      { label: "Бекон", priceDelta: 200, photoUrl: "/menu/icons/bacon.webp" },
     ]},
   ],
   NOMER_3_CHICKEN: [
     { name: "Двойной сыр", type: "TOGGLE", required: false, single: true, options: [
-      { label: "Да", priceDelta: 200, ingredientKey: "cream_cheese", ingredientQty: 0.3 },
+      { label: "Да", priceDelta: 200, ingredientKey: "cream_cheese", ingredientQty: 0.3, photoUrl: "/menu/icons/cream_cheese.webp" },
     ]},
-    { name: "Авокадо", type: "TOGGLE", required: false, single: true, options: [{ label: "Да", priceDelta: 300 }] },
+    { name: "Авокадо", type: "TOGGLE", required: false, single: true, options: [
+      { label: "Да", priceDelta: 300, photoUrl: "/menu/icons/avocado.webp" },
+    ]},
   ],
   NOMER_3_SALMON: [
     { name: "Двойная сёмга", type: "TOGGLE", required: false, single: true, options: [
-      { label: "Да", priceDelta: 400, ingredientKey: "salmon_portion", ingredientQty: 1 },
+      { label: "Да", priceDelta: 400, ingredientKey: "salmon_portion", ingredientQty: 1, photoUrl: "/menu/icons/salmon.webp" },
     ]},
-    { name: "Каперсы", type: "TOGGLE", required: false, single: true, options: [{ label: "Да", priceDelta: 100 }] },
+    { name: "Каперсы", type: "TOGGLE", required: false, single: true, options: [
+      { label: "Да", priceDelta: 100, photoUrl: "/menu/icons/capers.webp" },
+    ]},
   ],
   SYRNIKI: [
     { name: "Начинка", type: "RADIO", required: true, single: true, options: [
-      { label: "Сметана", priceDelta: 0, isDefault: true }, { label: "Джем", priceDelta: 0 }, { label: "Сгущёнка", priceDelta: 200 },
+      { label: "Сметана", priceDelta: 0, isDefault: true, photoUrl: "/menu/icons/sour_cream.webp" },
+      { label: "Джем", priceDelta: 0, photoUrl: "/menu/icons/jam.webp" },
+      { label: "Сгущёнка", priceDelta: 200, photoUrl: "/menu/icons/condensed_milk.webp" },
     ]},
     { name: "Размер", type: "RADIO", required: true, single: true, options: [
       { label: "3 шт", priceDelta: 0, isDefault: true }, { label: "5 шт", priceDelta: 300, ingredientKey: "syrniki_set", ingredientQty: 0.67 },
@@ -227,14 +263,17 @@ async function main() {
   for (const [sku, groups] of Object.entries(modifiers)) {
     let gi = 0;
     for (const g of groups) {
+      // QUANTITY groups: minSelect/maxSelect ARE the stepper's [min,max] bounds
+      // directly (g.minQty/g.maxQty), not a selection-count gate like other types.
+      const isQty = g.type === "QUANTITY";
       await prisma.modifierGroup.create({
         data: {
           menuItemId: menuId[sku],
           name: g.name,
           type: g.type,
           required: g.required,
-          minSelect: g.required ? 1 : 0,
-          maxSelect: g.single ? 1 : null,
+          minSelect: isQty ? (g.minQty ?? 0) : g.required ? 1 : 0,
+          maxSelect: isQty ? (g.maxQty ?? null) : g.single ? 1 : null,
           sortOrder: gi++,
           modifiers: {
             create: g.options.map((o, oi) => ({
@@ -243,6 +282,7 @@ async function main() {
               isDefault: o.isDefault ?? false,
               sortOrder: oi,
               photoUrl: o.photoUrl ?? null,
+              includedQty: o.includedQty ?? 0,
               ingredientId: o.ingredientKey ? ing[o.ingredientKey] : null,
               ingredientQty: o.ingredientQty ?? null,
             })),

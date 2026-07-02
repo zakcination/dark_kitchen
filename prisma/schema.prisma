@@ -100,13 +100,16 @@ enum ModifierType {
   RADIO // single-select, non-photo (e.g. Начинка, Размер)
   TOGGLE // single on/off, e.g. "убрать сосиску"
   MULTI_TOGGLE // add-ons, each with priceDelta
+  QUANTITY // stepper (-/+), e.g. "Яйца ×2", "Хлеб (тост) ×1" — exactly ONE Modifier row
 }
 
 model ModifierGroup {
-  id        String       @id @default(cuid())
-  name      String       // "Способ приготовления яйца", "Добавки"
-  type      ModifierType
-  required  Boolean      @default(false)
+  id       String       @id @default(cuid())
+  name     String       // "Способ приготовления яйца", "Добавки"
+  type     ModifierType
+  required Boolean      @default(false)
+  // For QUANTITY groups these bound the STEPPER count directly (min/max units
+  // the customer may select), not a selection count as for other types.
   minSelect Int          @default(0)
   maxSelect Int? // null = unlimited
   sortOrder Int          @default(0)
@@ -123,9 +126,12 @@ model Modifier {
   label         String  // "Глазунья", "Авокадо"
   photoUrl      String? // required for VISUAL_GRID options
   priceDelta    Int     @default(0) // ₸; shown to user ONLY when ≠ 0 (§3)
-  ingredientQty Float?
+  ingredientQty Float? // for QUANTITY: consumption PER UNIT selected
   isDefault     Boolean @default(false) // VISUAL_GRID default selection
   sortOrder     Int     @default(0)
+  // QUANTITY only: the count already baked into basePrice/COGS by default —
+  // priceDelta applies only to units ABOVE this (can go negative for fewer).
+  includedQty Int @default(0)
 
   groupId String
   group   ModifierGroup @relation(fields: [groupId], references: [id])
@@ -182,7 +188,13 @@ model Order {
   items OrderItem[]
   telegramLink TelegramLink?
 
+  // Analytics: which browsing session converted into this order (best-effort;
+  // client sends its sessionKey, never required — orders work with it absent).
+  sessionId String?
+  session   VisitSession? @relation(fields: [sessionId], references: [id])
+
   @@index([serviceDate])
+  @@index([sessionId])
 }
 
 // Telegram status notifications (docs/messaging-design.md, P1): a customer links
@@ -262,4 +274,52 @@ model Exclusive {
 
   menuItemId String   @unique
   menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Behavior analytics — anonymous, session-scoped, best-effort (never blocks the
+// app if writes fail; no PII beyond what an order already collects voluntarily).
+// ─────────────────────────────────────────────────────────────────────────────
+
+model VisitSession {
+  id         String   @id @default(cuid())
+  // Client-generated key (localStorage), NOT a login — one browser = one session
+  // key reused across visits so returning-customer behavior is visible over time.
+  sessionKey String   @unique
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @updatedAt
+  userAgent  String?
+  referrer   String?
+  landingPath String?
+
+  events AnalyticsEvent[]
+  orders Order[]
+
+  @@index([lastSeenAt])
+}
+
+enum AnalyticsEventType {
+  PAGE_VIEW
+  ITEM_VIEW
+  ADD_TO_CART
+  REMOVE_FROM_CART
+  CHECKOUT_VIEW
+  ORDER_PLACED
+  ORDER_BLOCKED // createOrder rejected — meta.reason carries the code (CLOSED/CAP_REACHED/BAD_SLOT/...)
+  SOLD_OUT_NOTIFY // tapped "Сообщить" on a sold-out item — unmet-demand signal
+}
+
+model AnalyticsEvent {
+  id        String             @id @default(cuid())
+  type      AnalyticsEventType
+  path      String?
+  sku       String? // menu item involved, when applicable
+  meta      Json? // small free-form payload (e.g. {reason:"CLOSED"}); never PII
+  createdAt DateTime           @default(now())
+
+  sessionId String
+  session   VisitSession @relation(fields: [sessionId], references: [id])
+
+  @@index([sessionId])
+  @@index([type, createdAt])
 }

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getMenuItem } from "@/lib/menu";
 import { ItemCustomizer } from "./ItemCustomizer";
 import { InfoSheet } from "./InfoSheet";
+import { PageViewTracker } from "../../PageViewTracker";
 
 // Dynamic: depends on publish/exclusive state + current time (§5.2).
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ export default async function MenuItemPage({ params }: { params: Promise<{ sku: 
 
   return (
     <main className="mx-auto w-full max-w-2xl pb-44">
+      <PageViewTracker type="ITEM_VIEW" path={`/menu/${sku}`} sku={item.sku} />
       {/* Full-bleed hero — always the FULL photo (§5: cut-outs are only for circles/thumbnails). */}
       <div className="relative aspect-[3/4] max-h-[60vh] w-full overflow-hidden rounded-b-[32px] bg-gradient-to-br from-[#f5efe7] via-[#eef1f3] to-[#e4e9ee]">
         {item.photoUrl && (

@@ -4,6 +4,14 @@ export function calcUnitPrice(basePrice: number, selectedDeltas: number[]): numb
   return selectedDeltas.reduce((sum, d) => sum + d, basePrice);
 }
 
+// QUANTITY modifiers (steppers, e.g. "Яйца ×2", "Хлеб (тост) ×1"): basePrice
+// already bakes in `includedQty` units for free. Price only counts units ABOVE
+// that — going below includedQty is a discount (negative), matching the
+// pre-existing "убрать сосиску" toggle precedent (removal = refund).
+export function calcQuantityPriceDelta(selectedQty: number, includedQty: number, priceDelta: number): number {
+  return (selectedQty - includedQty) * priceDelta;
+}
+
 export type CostContribution = { quantity: number; costPerUnit: number | null };
 
 // COGS = Σ quantity × costPerUnit over recipe (INCLUDING BASE_LOCKED + packaging)

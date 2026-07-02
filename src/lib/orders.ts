@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { calcUnitPrice, calcUnitCogs, type CostContribution } from "@/lib/pricing";
 import { resolveServiceDay, capState } from "@/lib/service-day";
 import { validateChoice, serviceDateFor, slotInstant } from "@/lib/delivery-windows";
+import { notifyOperatorNewOrder } from "@/lib/telegram";
+import { formatPrice } from "@/lib/format";
 
 export const orderInputSchema = z
   .object({
@@ -156,6 +158,15 @@ export async function createOrder(input: OrderInput): Promise<{ orderNumber: str
           total,
           items: { create: orderItemsData },
         },
+      });
+      // Operator ping (best-effort, 3s-bounded): Айгерим hears about the order
+      // the moment it lands. Never blocks or fails the order itself.
+      await notifyOperatorNewOrder({
+        orderNumber,
+        total: formatPrice(total),
+        delivery:
+          input.deliveryType === "NEIGHBOR" ? `🏠 Сосед ${input.neighborUnit ?? ""}` : `🏢 Коллега ${input.colleagueLoc ?? ""}`,
+        slot: `${input.date} ${input.deliverySlot}`,
       });
       return { orderNumber };
     } catch (e) {

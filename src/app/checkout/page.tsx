@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCart, cartTotal } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
 import { useHydrated } from "@/lib/use-hydrated";
-import { loadCustomerMemory, saveCustomerMemory } from "@/lib/customer-memory";
+import { loadCustomerMemory, saveCustomerMemory, saveLastOrder } from "@/lib/customer-memory";
 import { useLocation, LOCATION_LABEL } from "@/lib/location";
 import { bookableDates, formatDayLabel, COLLEAGUE_SLOT } from "@/lib/delivery-windows";
 
@@ -95,6 +95,17 @@ export default function CheckoutPage() {
         name,
         phone: phone || undefined,
         ...(delivery === "NEIGHBOR" ? { neighborUnit: where } : { colleagueLoc: where }),
+      });
+      saveLastOrder({
+        lines: lines.map((l) => ({
+          sku: l.sku,
+          name: l.name,
+          unitPrice: l.unitPrice,
+          quantity: l.quantity,
+          modifierIds: l.modifierIds,
+          modifierSummary: l.modifierSummary,
+        })),
+        total: cartTotal(lines),
       });
       clear();
       router.push(`/order/${data.orderNumber}`);

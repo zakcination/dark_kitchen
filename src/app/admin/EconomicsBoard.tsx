@@ -15,6 +15,7 @@ export function EconomicsBoard({ data }: { data: Economics }) {
   // Transient UI only — costs live in props and refresh from the server on save.
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [stockPendingId, setStockPendingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function saveCost(id: string, raw: string) {
@@ -54,6 +55,27 @@ export function EconomicsBoard({ data }: { data: Economics }) {
       setError("Сеть недоступна. Попробуйте ещё раз.");
     } finally {
       setPendingId(null);
+    }
+  }
+
+  async function toggleStock(id: string, isSoldOut: boolean) {
+    setStockPendingId(id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/menu-items/${id}/stock`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isSoldOut }),
+      });
+      if (!res.ok) {
+        setError("Не удалось изменить наличие. Попробуйте ещё раз.");
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("Сеть недоступна. Попробуйте ещё раз.");
+    } finally {
+      setStockPendingId(null);
     }
   }
 
@@ -119,6 +141,16 @@ export function EconomicsBoard({ data }: { data: Economics }) {
                     <p className="text-xs text-zinc-500">{e.sku}</p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleStock(e.id, !e.isSoldOut)}
+                      disabled={stockPendingId === e.id}
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium transition-opacity hover:opacity-80 disabled:opacity-40 ${
+                        e.isSoldOut ? "bg-coral-soft text-coral" : "bg-fresh-soft text-fresh"
+                      }`}
+                    >
+                      {e.isSoldOut ? "нет в наличии" : "в наличии"}
+                    </button>
                     {!e.isActive && (
                       <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-500">
                         не опубликовано

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatPrice } from "@/lib/format";
 import { formatSlot } from "@/lib/delivery-windows";
+import { telegramDeepLink } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,19 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
         <p className="mt-5 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700">
           Оплата переводом. Пожалуйста, переведите {formatPrice(order.total)} — заказ готовим после подтверждения.
         </p>
+
+        {/* Telegram opt-in (docs/messaging-design.md P1) — rendered only once the
+            bot env vars exist; the deep link carries an HMAC so it can't be forged. */}
+        {telegramDeepLink(order.orderNumber) && (
+          <a
+            href={telegramDeepLink(order.orderNumber)!}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#2AABEE] font-bold text-white transition-opacity hover:opacity-90"
+          >
+            🔔 Получать статусы в Telegram
+          </a>
+        )}
       </div>
 
       <Link href="/menu" className="mt-6 inline-block text-sm font-medium text-foreground underline">

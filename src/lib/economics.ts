@@ -60,6 +60,7 @@ export async function getEconomics() {
       sku: it.sku,
       name: it.name,
       isActive: it.isActive, // false ⇒ publish-gated, often by a missing cost (§5.3)
+      isSoldOut: it.isSoldOut,
       basePrice: it.basePrice,
       cogs,
       incomplete, // a recipe ingredient still has no cost → margin is optimistic

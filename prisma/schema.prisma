@@ -180,8 +180,23 @@ model Order {
   createdAt DateTime @default(now())
 
   items OrderItem[]
+  telegramLink TelegramLink?
 
   @@index([serviceDate])
+}
+
+// Telegram status notifications (docs/messaging-design.md, P1): a customer links
+// ONE chat to ONE order via the deep-link /start payload. No accounts — per-order
+// opt-in is all this scale needs; phone-keyed customer linking is a later phase.
+model TelegramLink {
+  id        String   @id @default(cuid())
+  chatId    BigInt // Telegram chat ids exceed Int32
+  createdAt DateTime @default(now())
+
+  orderId String @unique
+  order   Order  @relation(fields: [orderId], references: [id])
+
+  @@index([chatId])
 }
 
 model OrderItem {

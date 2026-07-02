@@ -43,6 +43,10 @@ export async function POST(request: Request) {
     } else if (text.startsWith("/stop")) {
       await prisma.telegramLink.deleteMany({ where: { chatId } });
       await sendMessage(chatId, "Уведомления отключены. Хорошего дня! 🌅");
+    } else if (text.startsWith("/id")) {
+      // Setup helper: the operator asks the bot for her chat id once, then it
+      // goes into TELEGRAM_CHAT_ID for new-order pings.
+      await sendMessage(chatId, `Ваш chat id: ${chatId}`);
     } else if (text.startsWith("/start")) {
       await sendMessage(chatId, "Привет! Откройте страницу своего заказа и нажмите «Статусы в Telegram» 🙌");
     }

@@ -7,7 +7,7 @@ export type SliderStatus = "NEW" | "ACCEPTED" | "COOKING" | "READY" | "DELIVERED
 // Sequential stages (§6.6): one full-width slide per transition, blue start → green end.
 // `action` = the verb that REACHES this stage (shown on the slide that commits it).
 export const STAGES: { status: SliderStatus; label: string; action: string; color: string }[] = [
-  { status: "NEW", label: "Новый", action: "", color: "#3b82f6" }, // blue
+  { status: "NEW", label: "Заявка", action: "", color: "#3b82f6" }, // blue — requested, awaits acceptance
   { status: "ACCEPTED", label: "Принят", action: "Принять", color: "#6366f1" }, // indigo
   { status: "COOKING", label: "Готовится", action: "Готовить", color: "#f97316" }, // orange
   { status: "READY", label: "Готов", action: "Готово", color: "#14b8a6" }, // teal

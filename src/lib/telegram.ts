@@ -58,7 +58,7 @@ export function sendMessage(chatId: string | bigint, text: string): Promise<bool
 
 // ── Message copy (calm, §2 tone) ─────────────────────────────────────────────
 const STATUS_TEXT: Record<string, (n: string) => string> = {
-  ACCEPTED: (n) => `✅ Заказ №${n} принят! Готовим с любовью.`,
+  ACCEPTED: (n) => `✅ Заказ №${n} подтверждён! Приготовим к вашему времени.`,
   COOKING: (n) => `🍳 Заказ №${n}: ваш завтрак готовится!`,
   READY: (n) => `🥐 Заказ №${n} готов — уже несём!`,
   DELIVERED: (n) => `🌅 Заказ №${n} доставлен. Приятного аппетита!`,

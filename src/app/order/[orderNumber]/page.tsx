@@ -15,11 +15,22 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
   });
   if (!order) notFound();
 
+  // Customer-facing status vocabulary: NEW is a REQUEST until Айгерим accepts it.
+  const STATUS_VIEW: Record<string, { text: string; cls: string }> = {
+    NEW: { text: "🌅 Заявка отправлена — ждёт подтверждения", cls: "bg-accent-soft text-accent" },
+    ACCEPTED: { text: "✅ Принят — готовим к вашему времени", cls: "bg-fresh-soft text-fresh" },
+    COOKING: { text: "🍳 Готовится", cls: "bg-amber-soft text-amber" },
+    READY: { text: "🥐 Готов — уже несём", cls: "bg-fresh-soft text-fresh" },
+    DELIVERED: { text: "🌅 Доставлен — приятного аппетита!", cls: "bg-fresh-soft text-fresh" },
+    CANCELLED: { text: "Отменён", cls: "bg-zinc-100 text-zinc-500" },
+  };
+  const view = STATUS_VIEW[order.status] ?? STATUS_VIEW.NEW;
+
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-10">
       <div className="rounded-2xl border border-zinc-200 p-6">
-        <div className="text-sm text-zinc-500">Заказ принят 🌅</div>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight">№ {order.orderNumber}</h1>
+        <span className={`inline-block rounded-full px-3 py-1.5 text-sm font-bold ${view.cls}`}>{view.text}</span>
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight">№ {order.orderNumber}</h1>
         {order.scheduledFor && (
           <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1.5 text-sm font-bold text-accent">
             🕗 Доставка{" "}

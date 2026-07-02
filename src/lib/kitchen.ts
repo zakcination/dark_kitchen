@@ -16,17 +16,24 @@ export async function getKitchenData() {
   ]);
 
   const today = orders.filter((o) => o.serviceDate.getTime() === serviceDate.getTime());
-  const bookings = orders.filter((o) => o.serviceDate.getTime() > serviceDate.getTime());
+  const future = orders.filter((o) => o.serviceDate.getTime() > serviceDate.getTime());
 
   const { isOpen, cap } = resolveServiceDay(serviceDay, settings?.dailyOrderCap ?? 0);
-  const ordersToday = today.length;
+  const ordersToday = today.length; // cap counts ALL of today's orders, any status
   return {
-    orders: today, // the upcoming morning — sorted by delivery slot
-    bookings, // future dates, ascending
+    // Заявки: unconfirmed requests from ANY day — acceptance happens here,
+    // including future bookings (the operator confirms as they arrive).
+    requests: orders.filter((o) => o.status === "NEW"),
+    // Сегодня: today's confirmed work queue (accepted onward + cancelled).
+    orders: today.filter((o) => o.status !== "NEW"),
+    // Брони: future-day orders already accepted — waiting for their morning.
+    bookings: future.filter((o) => o.status !== "NEW"),
     ordersToday,
     cap,
     isClosed: !isOpen,
     load: capState(ordersToday, cap),
+    // Server-authoritative "today" boundary — client TZ must not re-derive it.
+    todayStart: serviceDate.getTime(),
   };
 }
 

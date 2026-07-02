@@ -18,10 +18,11 @@ function bookingDayLabel(d: Date): string {
 
 export function KitchenBoard({ data }: { data: KitchenData }) {
   const router = useRouter();
-  const { orders, bookings, ordersToday, cap, isClosed, load } = data;
+  const { requests, orders, bookings, ordersToday, cap, isClosed, load, todayStart } = data;
 
-  // The upcoming morning is the working set; future bookings live in their own tab.
-  const [tab, setTab] = useState<"today" | "bookings">("today");
+  // Заявки (acceptance inbox, any day) → Сегодня (the morning's work) → Брони
+  // (accepted future days). Default to the inbox — confirming is the first job.
+  const [tab, setTab] = useState<"requests" | "today" | "bookings">("requests");
 
   // Transient UI only — no server state mirrored here (avoids set-state-in-effect).
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -183,12 +184,13 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
 
       {error && <p className="mt-4 rounded-2xl bg-amber-soft p-3 text-sm font-semibold text-amber">{error}</p>}
 
-      {/* Tabs: the upcoming morning vs future bookings (§6.3). */}
-      <div className="mt-6 flex gap-2">
+      {/* Tabs: acceptance inbox → today's work → accepted future days (§6.3). */}
+      <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto">
         {(
           [
-            { id: "today", label: `Сегодня · ${orders.length}` },
-            { id: "bookings", label: `Брони · ${bookings.length}` },
+            { id: "requests", label: `Заявки · ${requests.length}`, hot: requests.length > 0 },
+            { id: "today", label: `Сегодня · ${orders.length}`, hot: false },
+            { id: "bookings", label: `Брони · ${bookings.length}`, hot: false },
           ] as const
         ).map((t) => (
           <button
@@ -196,8 +198,12 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
             type="button"
             onClick={() => setTab(t.id)}
             aria-pressed={tab === t.id}
-            className={`rounded-full px-4 py-2 text-sm font-bold tabular-nums transition-colors ${
-              tab === t.id ? "bg-foreground text-white shadow-soft" : "bg-white text-muted shadow-soft"
+            className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold tabular-nums transition-colors ${
+              tab === t.id
+                ? "bg-foreground text-white shadow-soft"
+                : t.hot
+                  ? "bg-accent-soft text-accent shadow-soft"
+                  : "bg-white text-muted shadow-soft"
             }`}
           >
             {t.label}
@@ -205,7 +211,29 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
         ))}
       </div>
 
-      {tab === "today" ? (
+      {tab === "requests" ? (
+        <section className="mt-4 space-y-3">
+          {requests.length === 0 ? (
+            <p className="rounded-3xl bg-white p-6 text-center font-semibold text-muted shadow-soft">
+              Новых заявок нет ✅
+            </p>
+          ) : (
+            requests.map((order) => (
+              <OrderCard
+                key={order.id}
+                order={order}
+                dayLabel={order.serviceDate.getTime() > todayStart ? bookingDayLabel(order.serviceDate) : undefined}
+                pending={pendingId === order.id}
+                selecting={selecting}
+                checked={selected.has(order.id)}
+                onToggleSelect={() => toggleSelect(order.id)}
+                onAdvance={setStatus}
+                onCancel={(id) => setStatus(id, "CANCELLED")}
+              />
+            ))
+          )}
+        </section>
+      ) : tab === "today" ? (
         <section className="mt-4 space-y-3">
           {orders.length === 0 ? (
             <p className="rounded-3xl bg-white p-6 text-center font-semibold text-muted shadow-soft">
@@ -306,6 +334,7 @@ function groupByDay(list: Order[]): { key: string; date: Date; orders: Order[] }
 function OrderCard({
   order,
   booking = false,
+  dayLabel,
   pending,
   selecting,
   checked,
@@ -315,6 +344,7 @@ function OrderCard({
 }: {
   order: Order;
   booking?: boolean;
+  dayLabel?: string; // shown on future-day requests so acceptance has context
   pending: boolean;
   selecting: boolean;
   checked: boolean;
@@ -345,8 +375,13 @@ function OrderCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="flex items-center gap-2 text-lg font-extrabold">
+          <p className="flex flex-wrap items-center gap-2 text-lg font-extrabold">
             № {order.orderNumber}
+            {dayLabel && (
+              <span className="rounded-full bg-berry-soft px-2.5 py-0.5 text-sm font-bold lowercase text-berry">
+                📅 {dayLabel}
+              </span>
+            )}
             {order.scheduledFor && (
               <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-bold tabular-nums shadow-soft">
                 🕗 {formatSlot(order.scheduledFor)}
@@ -420,8 +455,8 @@ function OrderCard({
             Отменён
           </p>
         ) : booking ? (
-          <p className="mt-3 rounded-full bg-white py-3 text-center text-sm font-bold text-muted shadow-soft">
-            📅 Бронь — начнётся в свой день
+          <p className="mt-3 rounded-full bg-fresh-soft py-3 text-center text-sm font-bold text-fresh">
+            ✅ Принято — готовим в свой день
           </p>
         ) : (
           <div className="mt-3">

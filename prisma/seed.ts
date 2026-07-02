@@ -15,11 +15,11 @@ import { PrismaClient } from "../src/generated/prisma/client";
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
 
-type IngCat = "INGREDIENT" | "DESSERT" | "PACKAGING";
-type ModType = "VISUAL_GRID" | "RADIO" | "TOGGLE" | "MULTI_TOGGLE" | "QUANTITY";
+export type IngCat = "INGREDIENT" | "DESSERT" | "PACKAGING";
+export type ModType = "VISUAL_GRID" | "RADIO" | "TOGGLE" | "MULTI_TOGGLE" | "QUANTITY";
 
 // ── Ingredients / packaging (Tab: BOM + costs) ───────────────────────────────
-const ingredients: Array<{
+export const ingredients: Array<{
   key: string;
   displayName: string;
   unit: string;
@@ -75,7 +75,7 @@ const menu: Array<{
 // NOTE: NOMER_1's eggs/sausage/toast are NOT here — they're QUANTITY modifiers
 // below (customer-adjustable steppers) whose default selection reproduces the
 // exact same COGS this recipe used to contribute (2 eggs + 1 sausage + 1 toast).
-const recipes: Record<string, Array<{ key: string; quantity: number }>> = {
+export const recipes: Record<string, Array<{ key: string; quantity: number }>> = {
   NOMER_1: [
     { key: "cucumber", quantity: 0.5 }, { key: "tomato", quantity: 0.5 },
     { key: "container", quantity: 1 },
@@ -102,7 +102,7 @@ const recipes: Record<string, Array<{ key: string; quantity: number }>> = {
 // ── Modifiers (Option A: round-hundred deltas → every final ends in 95) ──
 // photoUrl on options uses dedicated generated icons (public/menu/icons/*.webp,
 // see docs/icon-prompts.md) — never the full dish photos.
-type ModOption = {
+export type ModOption = {
   label: string;
   priceDelta: number;
   ingredientKey?: string;
@@ -111,7 +111,7 @@ type ModOption = {
   photoUrl?: string;
   includedQty?: number; // QUANTITY only: units already baked into basePrice
 };
-type ModGroup = {
+export type ModGroup = {
   name: string;
   type: ModType;
   required: boolean;
@@ -120,7 +120,7 @@ type ModGroup = {
   minQty?: number; // QUANTITY only: stepper lower bound
   maxQty?: number; // QUANTITY only: stepper upper bound
 };
-const modifiers: Record<string, ModGroup[]> = {
+export const modifiers: Record<string, ModGroup[]> = {
   NOMER_1: [
     { name: "Способ яиц", type: "VISUAL_GRID", required: true, single: true, options: [
       { label: "Глазунья", priceDelta: 0, isDefault: true, photoUrl: "/menu/icons/fried_egg.webp" },
@@ -325,12 +325,17 @@ async function main() {
   console.log("🌱 Seed complete (DEMO — not for go-live without §4/§12.6 resolution).");
 }
 
-main()
-  .then(async () => {
-    await prisma.$disconnect();
-  })
-  .catch(async (e) => {
-    console.error(e);
-    await prisma.$disconnect();
-    process.exit(1);
-  });
+// Guard so other scripts can safely `import { modifiers, recipes, ingredients }
+// from "./seed"` (e.g. a targeted prod sync) WITHOUT triggering this file's own
+// destructive main() as a side effect of the import.
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main()
+    .then(async () => {
+      await prisma.$disconnect();
+    })
+    .catch(async (e) => {
+      console.error(e);
+      await prisma.$disconnect();
+      process.exit(1);
+    });
+}

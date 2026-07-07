@@ -203,6 +203,8 @@ model Order {
 model TelegramLink {
   id        String   @id @default(cuid())
   chatId    BigInt // Telegram chat ids exceed Int32
+  username  String? // captured from message.from.username on /start — public @handle, may be absent
+  firstName String? // message.from.first_name — fallback display when no username
   createdAt DateTime @default(now())
 
   orderId String @unique

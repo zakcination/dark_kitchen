@@ -18,11 +18,12 @@ function bookingDayLabel(d: Date): string {
 
 export function KitchenBoard({ data }: { data: KitchenData }) {
   const router = useRouter();
-  const { requests, orders, bookings, ordersToday, cap, isClosed, load, todayStart } = data;
+  const { requests, orders, bookings, cancelled, ordersToday, cap, isClosed, load, todayStart } = data;
 
   // Заявки (acceptance inbox, any day) → Сегодня (the morning's work) → Брони
-  // (accepted future days). Default to the inbox — confirming is the first job.
-  const [tab, setTab] = useState<"requests" | "today" | "bookings">("requests");
+  // (accepted future days) → Отменены (tucked away, exception case only).
+  // Default to the inbox — confirming is the first job.
+  const [tab, setTab] = useState<"requests" | "today" | "bookings" | "cancelled">("requests");
 
   // Transient UI only — no server state mirrored here (avoids set-state-in-effect).
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -133,7 +134,7 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-extrabold tracking-tight">Кухня</h1>
           <div className="flex items-center gap-2">
-            {orders.length + bookings.length > 0 && (
+            {orders.length + bookings.length + cancelled.length > 0 && (
               <button
                 type="button"
                 onClick={() => (selecting ? exitSelectMode() : setSelecting(true))}
@@ -184,13 +185,16 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
 
       {error && <p className="mt-4 rounded-2xl bg-amber-soft p-3 text-sm font-semibold text-amber">{error}</p>}
 
-      {/* Tabs: acceptance inbox → today's work → accepted future days (§6.3). */}
+      {/* Tabs: acceptance inbox → today's work → accepted future days → cancelled
+          (§6.3). Cancelled sits last and stays visually quiet — it's the
+          exception case, not something that needs to be easily reached. */}
       <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto">
         {(
           [
             { id: "requests", label: `Заявки · ${requests.length}`, hot: requests.length > 0 },
             { id: "today", label: `Сегодня · ${orders.length}`, hot: false },
             { id: "bookings", label: `Брони · ${bookings.length}`, hot: false },
+            { id: "cancelled", label: `Отменены · ${cancelled.length}`, hot: false, quiet: true },
           ] as const
         ).map((t) => (
           <button
@@ -203,7 +207,9 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
                 ? "bg-foreground text-white shadow-soft"
                 : t.hot
                   ? "bg-accent-soft text-accent shadow-soft"
-                  : "bg-white text-muted shadow-soft"
+                  : "quiet" in t && t.quiet
+                    ? "bg-transparent text-zinc-400"
+                    : "bg-white text-muted shadow-soft"
             }`}
           >
             {t.label}
@@ -254,7 +260,7 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
             ))
           )}
         </section>
-      ) : (
+      ) : tab === "bookings" ? (
         <section className="mt-4 space-y-5">
           {bookings.length === 0 ? (
             <p className="rounded-3xl bg-white p-6 text-center font-semibold text-muted shadow-soft">
@@ -280,6 +286,27 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
                   ))}
                 </div>
               </div>
+            ))
+          )}
+        </section>
+      ) : (
+        <section className="mt-4 space-y-3">
+          {cancelled.length === 0 ? (
+            <p className="rounded-3xl bg-white p-6 text-center font-semibold text-muted shadow-soft">
+              Отменённых заказов нет
+            </p>
+          ) : (
+            cancelled.map((order) => (
+              <OrderCard
+                key={order.id}
+                order={order}
+                pending={false}
+                selecting={selecting}
+                checked={selected.has(order.id)}
+                onToggleSelect={() => toggleSelect(order.id)}
+                onAdvance={setStatus}
+                onCancel={() => {}}
+              />
             ))
           )}
         </section>
@@ -354,6 +381,9 @@ function OrderCard({
 }) {
   const isCancelled = order.status === "CANCELLED";
   const stage = stageOf(order.status as SliderStatus);
+  // Two-tap cancel: first tap arms a confirm state (surfacing the order number
+  // and total instead of an instant, detail-free yes/no), second tap commits.
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   // Card background tints with the current stage (reference: state = colour).
   const cardStyle = isCancelled
@@ -390,6 +420,37 @@ function OrderCard({
           </p>
           <p className="text-sm font-semibold text-zinc-600">{deliveryLine}</p>
           <p className="text-sm font-semibold text-muted">{order.customerName}</p>
+          {/* Contact — phone (tel: link) + linked Telegram (handle if public,
+              else first name), so the operator can reach the customer directly. */}
+          {(order.phone || order.telegramLink) && (
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              {order.phone && (
+                <a
+                  href={`tel:${order.phone}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1 rounded-full bg-fresh-soft px-2.5 py-1 text-xs font-bold text-fresh"
+                >
+                  📞 {order.phone}
+                </a>
+              )}
+              {order.telegramLink &&
+                (order.telegramLink.username ? (
+                  <a
+                    href={`https://t.me/${order.telegramLink.username}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent"
+                  >
+                    ✈️ @{order.telegramLink.username}
+                  </a>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent">
+                    ✈️ {order.telegramLink.firstName ?? "Telegram подключён"}
+                  </span>
+                ))}
+            </div>
+          )}
         </div>
         {selecting ? (
           <span
@@ -436,14 +497,29 @@ function OrderCard({
       <div className="mt-3 flex items-center justify-between gap-3">
         <span className="text-base font-extrabold tabular-nums">{formatPrice(order.total)}</span>
         {!isCancelled && order.status !== "DELIVERED" && !selecting && (
-          <button
-            type="button"
-            onClick={() => onCancel(order.id)}
-            disabled={pending}
-            className="rounded-full px-3 py-1.5 text-sm font-semibold text-zinc-400 transition-colors hover:text-red-600 disabled:opacity-40"
-          >
-            Отмена
-          </button>
+          <div className="flex items-center gap-2">
+            {confirmCancel && (
+              <button
+                type="button"
+                onClick={() => setConfirmCancel(false)}
+                className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-zinc-500 shadow-soft"
+              >
+                Нет
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => (confirmCancel ? onCancel(order.id) : setConfirmCancel(true))}
+              disabled={pending}
+              className={`rounded-full px-3 py-1.5 text-sm font-semibold transition-colors disabled:opacity-40 ${
+                confirmCancel
+                  ? "bg-red-500 text-white"
+                  : "text-zinc-400 hover:text-red-600"
+              }`}
+            >
+              {confirmCancel ? `Отменить № ${order.orderNumber} на ${formatPrice(order.total)}?` : "Отмена"}
+            </button>
+          </div>
         )}
       </div>
 

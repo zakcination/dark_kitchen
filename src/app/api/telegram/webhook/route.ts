@@ -16,6 +16,10 @@ export async function POST(request: Request) {
   const text: string = typeof msg?.text === "string" ? msg.text : "";
   if (typeof chatIdRaw !== "number" || !text) return NextResponse.json({ ok: true });
   const chatId = BigInt(chatIdRaw);
+  // Public @handle if the user has one set (may be absent); first name is a
+  // fallback so the kitchen always has SOME human-readable label.
+  const username: string | undefined = typeof msg?.from?.username === "string" ? msg.from.username : undefined;
+  const firstName: string | undefined = typeof msg?.from?.first_name === "string" ? msg.from.first_name : undefined;
 
   try {
     if (text.startsWith("/start ")) {
@@ -36,8 +40,8 @@ export async function POST(request: Request) {
       }
       await prisma.telegramLink.upsert({
         where: { orderId: order.id },
-        update: { chatId },
-        create: { orderId: order.id, chatId },
+        update: { chatId, username, firstName },
+        create: { orderId: order.id, chatId, username, firstName },
       });
       await sendMessage(chatId, `🔔 Готово! Буду присылать статусы заказа №${orderNumber}. Отключить: /stop`);
     } else if (text.startsWith("/stop")) {

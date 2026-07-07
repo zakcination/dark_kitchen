@@ -10,7 +10,7 @@ export async function getKitchenData() {
     // Today + future bookings in one query; the board splits them into tabs.
     prisma.order.findMany({
       where: { serviceDate: { gte: serviceDate } },
-      include: { items: true },
+      include: { items: true, telegramLink: { select: { username: true, firstName: true } } },
       orderBy: [{ serviceDate: "asc" }, { scheduledFor: "asc" }, { createdAt: "asc" }],
     }),
   ]);
@@ -24,10 +24,13 @@ export async function getKitchenData() {
     // Заявки: unconfirmed requests from ANY day — acceptance happens here,
     // including future bookings (the operator confirms as they arrive).
     requests: orders.filter((o) => o.status === "NEW"),
-    // Сегодня: today's confirmed work queue (accepted onward + cancelled).
-    orders: today.filter((o) => o.status !== "NEW"),
+    // Сегодня: today's confirmed work queue (accepted onward, excl. cancelled).
+    orders: today.filter((o) => o.status !== "NEW" && o.status !== "CANCELLED"),
     // Брони: future-day orders already accepted — waiting for their morning.
-    bookings: future.filter((o) => o.status !== "NEW"),
+    bookings: future.filter((o) => o.status !== "NEW" && o.status !== "CANCELLED"),
+    // Отменены: tucked away — cancelled orders are the exception case, not the
+    // default view, so they don't clutter the main queues.
+    cancelled: orders.filter((o) => o.status === "CANCELLED"),
     ordersToday,
     cap,
     isClosed: !isOpen,

@@ -41,7 +41,7 @@ export function InfoSheet({
         onClick={() => setOpen(false)}
         className={[
           "fixed inset-0 z-[60] flex items-end justify-center transition-opacity duration-300 sm:p-4",
-          open ? "bg-black/40 opacity-100" : "pointer-events-none opacity-0",
+          open ? "bg-[#170d0a]/40 opacity-100" : "pointer-events-none opacity-0",
         ].join(" ")}
       >
         <div
@@ -50,7 +50,7 @@ export function InfoSheet({
           aria-label={name}
           onClick={(e) => e.stopPropagation()}
           className={[
-            "relative max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-white p-6 pt-7 shadow-xl transition-transform duration-300 sm:rounded-[28px]",
+            "relative max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-background p-6 pt-7 shadow-xl transition-transform duration-300 sm:rounded-[28px]",
             open ? "translate-y-0" : "translate-y-full",
           ].join(" ")}
         >
@@ -58,7 +58,7 @@ export function InfoSheet({
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Закрыть"
-            className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-full bg-canvas text-lg"
+            className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-full bg-surface-chip text-lg"
           >
             ✕
           </button>

@@ -206,7 +206,7 @@ export function KitchenBoard({ data }: { data: KitchenData }) {
               tab === t.id
                 ? "bg-foreground text-white shadow-soft"
                 : t.hot
-                  ? "bg-accent-soft text-accent shadow-soft"
+                  ? "bg-accent-soft text-terracotta shadow-soft"
                   : "quiet" in t && t.quiet
                     ? "bg-transparent text-zinc-400"
                     : "bg-white text-muted shadow-soft"
@@ -440,12 +440,12 @@ function OrderCard({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => e.stopPropagation()}
-                    className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent"
+                    className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-terracotta"
                   >
                     ✈️ @{order.telegramLink.username}
                   </a>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-terracotta">
                     ✈️ {order.telegramLink.firstName ?? "Telegram подключён"}
                   </span>
                 ))}

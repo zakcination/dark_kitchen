@@ -62,12 +62,12 @@ export function LocationHeader() {
                     }}
                     className={[
                       "flex w-full items-center justify-between rounded-2xl p-4 text-left transition-colors",
-                      active ? "bg-accent text-white" : "bg-canvas text-foreground",
+                      active ? "bg-foreground text-background" : "bg-canvas text-foreground",
                     ].join(" ")}
                   >
                     <span>
                       <span className="block font-bold">{l.label}</span>
-                      <span className={`block text-xs font-semibold ${active ? "text-white/80" : "text-muted"}`}>
+                      <span className={`block text-xs font-semibold ${active ? "text-background/80" : "text-muted"}`}>
                         {l.hint}
                       </span>
                     </span>

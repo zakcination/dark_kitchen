@@ -160,7 +160,7 @@ export default function CheckoutPage() {
           <button
             type="button"
             onClick={() => pickDelivery(menuLocation === "ASYL_TAS" ? "NEIGHBOR" : "COLLEAGUE")}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1.5 text-xs font-bold text-accent"
+            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1.5 text-xs font-bold text-terracotta"
           >
             📍 В меню выбрано: {LOCATION_LABEL[menuLocation]} — использовать
           </button>
@@ -197,7 +197,7 @@ export default function CheckoutPage() {
                   onClick={() => setSlot(s)}
                   aria-pressed={slot === s}
                   className={`rounded-full px-4 py-2 text-sm font-bold tabular-nums transition-colors ${
-                    slot === s ? "bg-accent text-white shadow-soft" : "bg-white text-foreground/70 shadow-soft"
+                    slot === s ? "bg-foreground text-background shadow-soft" : "bg-white text-foreground/70 shadow-soft"
                   }`}
                 >
                   {s}

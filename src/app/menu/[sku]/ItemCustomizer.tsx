@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import type { MenuItemDetail } from "@/lib/menu";
 import { formatPrice, formatDelta } from "@/lib/format";
@@ -9,10 +9,22 @@ import { track } from "@/lib/analytics";
 
 type Group = MenuItemDetail["modifierGroups"][number];
 
-// Cut-out variant of a photo — used ONLY for circular thumbnails (§5). Dedicated
+// Cut-out variant of a photo — used ONLY for modifier thumbnails (§5). Dedicated
 // modifier icons under /menu/icons/ are ALREADY isolated cutouts; only full dish
 // photos (/menu/<sku>.webp) need the /cut/ rewrite.
 const cutOut = (url: string) => (url.includes("/icons/") ? url : url.replace("/menu/", "/menu/cut/"));
+
+// 3D "pop" for a selected modifier's icon — scales up in place (no vertical drift,
+// so it reads as coming toward the viewer) and lifts above the tile via drop-shadow.
+// Transforms don't affect layout, so neighbors don't reflow; the selected card's
+// z-index (set on the button) lets the enlarged icon overlap adjacent cards.
+function popStyle(active: boolean): CSSProperties {
+  return {
+    transform: active ? "scale(1.9)" : "scale(1)",
+    filter: active ? "drop-shadow(0 14px 20px rgba(43,32,16,.5))" : "none",
+    transition: "transform .22s cubic-bezier(.34,1.56,.64,1), filter .22s ease",
+  };
+}
 
 const isSingle = (g: Group) => g.type === "VISUAL_GRID" || g.type === "RADIO";
 
@@ -151,7 +163,7 @@ export function ItemCustomizer({
     <div className="mt-5">
       {/* Allergens — ALWAYS visible, never collapsed (§3) */}
       {item.allergens.length > 0 && (
-        <div className="rounded-2xl bg-white p-4 ring-1 ring-hairline">
+        <div className="rounded-2xl bg-background p-4 ring-1 ring-hairline">
           <p className="text-sm">
             <span className="font-bold">Аллергены: </span>
             <span className="text-muted">{item.allergens.join(", ")}</span>
@@ -183,22 +195,23 @@ export function ItemCustomizer({
                 onClick={() => openGroup(g.id)}
                 aria-expanded={active}
                 className={[
-                  "flex w-[104px] shrink-0 flex-col items-center gap-1.5 rounded-2xl bg-white px-2 pb-3 pt-3 shadow-soft transition-all active:scale-95",
-                  active ? "ring-2 ring-accent" : "ring-1 ring-transparent",
+                  "flex w-[104px] shrink-0 flex-col items-center gap-1.5 rounded-2xl bg-background px-2 pb-3 pt-3 shadow-soft transition-all active:scale-95",
+                  active ? "ring-2 ring-foreground" : "ring-1 ring-transparent",
                 ].join(" ")}
               >
-                {/* Fixed-size slot + absolutely positioned circle: when the group is
-                    active the circle grows and overflows above the tile (pop-out). */}
+                {/* Fixed-size slot + absolutely positioned icon — NO circle frame:
+                    cut-out icons show full/uncropped. When the group is active the
+                    icon grows and overflows above the tile (pop-out). */}
                 <span className="relative flex size-10 items-center justify-center">
                   <span
                     className={[
-                      "absolute left-1/2 flex -translate-x-1/2 items-center justify-center overflow-hidden rounded-full bg-canvas transition-all duration-300",
-                      active ? "-top-8 size-16 shadow-soft" : "top-0 size-10",
+                      "absolute left-1/2 flex -translate-x-1/2 items-center justify-center transition-all duration-300",
+                      active ? "-top-8 size-16 drop-shadow-[0_14px_20px_rgba(43,32,16,.5)]" : "top-0 size-10",
                     ].join(" ")}
                   >
                     {sel?.photoUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={cutOut(sel.photoUrl)} alt="" className="h-full w-full object-cover" />
+                      <img src={cutOut(sel.photoUrl)} alt="" className="h-full w-full object-contain" />
                     ) : sel ? (
                       <span aria-hidden className={active ? "text-3xl" : "text-xl"}>
                         {modIcon(`${g.name} ${sel.label}`)}
@@ -275,24 +288,22 @@ export function ItemCustomizer({
                             : flip(m.id)
                         }
                         aria-pressed={selected}
+                        // z-lift while selected so the popped icon overlaps neighbors.
+                        style={{ zIndex: selected ? 20 : 1 }}
                         className={[
-                          "flex min-h-40 flex-col items-center gap-1.5 rounded-3xl p-3 pt-4 text-center transition-all duration-300 sm:min-h-48 sm:p-4 sm:pt-5",
+                          "relative flex min-h-40 flex-col items-center gap-1.5 rounded-3xl p-3 pt-4 text-center transition-all duration-300 sm:min-h-48 sm:p-4 sm:pt-5",
                           selected
-                            ? "bg-white text-foreground ring-2 ring-accent"
+                            ? "bg-background text-foreground ring-2 ring-foreground"
                             : "bg-white/15 text-white ring-1 ring-white/25 backdrop-blur-md",
                         ].join(" ")}
                       >
-                        <span
-                          className={[
-                            "flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full sm:size-14",
-                            selected ? "bg-canvas" : "bg-white/20",
-                          ].join(" ")}
-                        >
+                        {/* No circle frame — icon shows full/uncropped and pops on select. */}
+                        <span className="flex size-12 shrink-0 items-center justify-center sm:size-14">
                           {m.photoUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={cutOut(m.photoUrl)} alt="" className="h-full w-full object-cover" />
+                            <img src={cutOut(m.photoUrl)} alt="" style={popStyle(selected)} className="h-full w-full object-contain" />
                           ) : (
-                            <span aria-hidden className="text-xl sm:text-2xl">
+                            <span aria-hidden className="inline-block text-xl sm:text-2xl" style={popStyle(selected)}>
                               {modIcon(`${activeGroup.name} ${m.label}`)}
                             </span>
                           )}
@@ -326,7 +337,7 @@ export function ItemCustomizer({
       {/* Bottom bar — one translucent rounded-full container: meta chip + blue price
           CTA. z-50 keeps it usable above the expanded-group overlay. */}
       <div className="fixed inset-x-0 bottom-0 z-50 px-4 pb-4 pt-2">
-        <div className="mx-auto flex max-w-2xl items-center gap-2 rounded-full bg-zinc-200/70 p-1.5 shadow-soft backdrop-blur-md">
+        <div className="mx-auto flex max-w-2xl items-center gap-2 rounded-full bg-surface-chip/80 p-1.5 shadow-soft backdrop-blur-md">
           {isSoldOut ? (
             <div className="flex h-12 flex-1 items-center justify-center rounded-full text-base font-bold text-muted">
               Нет в наличии
@@ -336,13 +347,13 @@ export function ItemCustomizer({
               {added ? (
                 <Link
                   href="/cart"
-                  className="flex h-12 shrink-0 items-center rounded-full bg-white px-5 text-sm font-bold"
+                  className="flex h-12 shrink-0 items-center rounded-full bg-background px-5 text-sm font-bold"
                 >
                   В корзину →
                 </Link>
               ) : (
                 metaLabel && (
-                  <span className="flex h-12 shrink-0 items-center rounded-full bg-white/80 px-6 text-sm font-bold tabular-nums">
+                  <span className="flex h-12 shrink-0 items-center rounded-full bg-background/80 px-6 text-sm font-bold tabular-nums">
                     {metaLabel}
                   </span>
                 )
@@ -350,9 +361,9 @@ export function ItemCustomizer({
               <button
                 type="button"
                 onClick={handleAdd}
-                className="btn-primary flex h-12 flex-1 items-center justify-center gap-2 rounded-full px-6 text-base font-bold text-white transition-transform active:scale-[0.98]"
+                className="btn-primary flex h-12 flex-1 items-center justify-center gap-2 rounded-full px-6 text-base font-extrabold text-accent-ink transition-transform active:scale-[0.98]"
               >
-                {added ? "Добавлено ✓" : <>+ {formatPrice(price)}</>}
+                {added ? "Добавлено ✓" : `Добавить · ${formatPrice(price)}`}
               </button>
             </>
           )}
@@ -382,11 +393,12 @@ function QuantityStepper({
   const delta = formatDelta((qty - mod.includedQty) * mod.priceDelta);
 
   return (
-    <div className="mx-auto flex w-full max-w-56 flex-col items-center gap-4 rounded-3xl bg-white p-6 pt-7 text-center text-foreground ring-2 ring-accent sm:max-w-64">
-      <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-canvas sm:size-20">
+    <div className="mx-auto flex w-full max-w-56 flex-col items-center gap-4 rounded-3xl bg-background p-6 pt-7 text-center text-foreground ring-2 ring-foreground sm:max-w-64">
+      {/* No circle frame — the cut-out icon shows full/uncropped. */}
+      <span className="flex size-16 shrink-0 items-center justify-center sm:size-20">
         {mod.photoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={cutOut(mod.photoUrl)} alt="" className="h-full w-full object-cover" />
+          <img src={cutOut(mod.photoUrl)} alt="" className="h-full w-full object-contain" />
         ) : (
           <span aria-hidden className="text-3xl sm:text-4xl">
             {modIcon(`${group.name} ${mod.label}`)}
@@ -411,7 +423,7 @@ function QuantityStepper({
           onClick={() => onChange(Math.min(max, qty + 1))}
           disabled={qty >= max}
           aria-label="Больше"
-          className="flex size-12 items-center justify-center rounded-full bg-accent text-2xl font-bold text-white transition-opacity active:scale-95 disabled:opacity-30"
+          className="flex size-12 items-center justify-center rounded-full bg-foreground text-2xl font-bold text-[#F6EFE2] transition-opacity active:scale-95 disabled:opacity-30"
         >
           +
         </button>

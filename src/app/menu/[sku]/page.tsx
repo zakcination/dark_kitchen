@@ -24,7 +24,7 @@ export default async function MenuItemPage({ params }: { params: Promise<{ sku: 
     <main className="mx-auto w-full max-w-2xl pb-44">
       <PageViewTracker type="ITEM_VIEW" path={`/menu/${sku}`} sku={item.sku} />
       {/* Full-bleed hero — always the FULL photo (§5: cut-outs are only for circles/thumbnails). */}
-      <div className="relative aspect-[3/4] max-h-[60vh] w-full overflow-hidden rounded-b-[32px] bg-gradient-to-br from-[#f5efe7] via-[#eef1f3] to-[#e4e9ee]">
+      <div className="relative aspect-[3/4] max-h-[60vh] w-full overflow-hidden rounded-b-[32px] bg-gradient-to-br from-[#F3ECDD] to-[#EAE0CB]">
         {item.photoUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={item.photoUrl} alt={item.name} className="absolute inset-0 h-full w-full object-cover" />

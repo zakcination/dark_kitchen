@@ -116,7 +116,7 @@ export default async function AdminPage() {
           <ul className="space-y-2">
             {d.topItems.map((it, i) => (
               <li key={it.name} className="flex items-center gap-3 rounded-2xl bg-white p-3.5 shadow-soft">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-bold text-accent">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-bold text-terracotta">
                   {i + 1}
                 </span>
                 <span className="min-w-0 flex-1 truncate font-bold">{it.name}</span>
@@ -129,7 +129,7 @@ export default async function AdminPage() {
       </section>
 
       <p className="mt-6 text-center text-sm">
-        <Link href="/admin/economics" className="font-bold text-accent underline-offset-4 hover:underline">
+        <Link href="/admin/economics" className="font-bold text-terracotta underline-offset-4 hover:underline">
           Экономика и себестоимость →
         </Link>
       </p>

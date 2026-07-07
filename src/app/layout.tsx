@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
-import { Nunito, Geist_Mono } from "next/font/google";
+import { Golos_Text, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { CartBar } from "./CartBar";
 
-// Friendly rounded sans (Drinkit-style). Cyrillic subset — the UI is Russian.
-const nunito = Nunito({
-  variable: "--font-nunito",
+// Golos Text — RU/KZ-friendly grotesque (Golden Hour identity). Cyrillic subset
+// covers both Russian and Kazakh; weights 400–900 back the heavy display headings.
+const golos = Golos_Text({
+  variable: "--font-golos",
   subsets: ["latin", "cyrillic"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: ["400", "500", "600", "700", "800", "900"],
 });
 
 const geistMono = Geist_Mono({
@@ -28,7 +29,7 @@ export default function RootLayout({
   return (
     <html
       lang="ru"
-      className={`${nunito.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${golos.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         {children}

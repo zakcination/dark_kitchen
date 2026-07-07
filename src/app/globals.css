@@ -1,17 +1,22 @@
 @import "tailwindcss";
 
-/* Modern food-app palette: clean light canvas + navy ink, an electric-blue primary
-   action, and a warm secondary set (coral / amber / fresh green / berry) used as
-   accents so the real food photography carries the color. Fixed light theme. */
+/* Golden Hour design language: warm cream canvas, dark-roast ink, a single light-gold
+   primary action, heavily rounded surfaces, Golos Text. Fixed light theme (no dark
+   inversion — this is a consumer food surface). Selection state uses ink (not gold);
+   gold is reserved for the primary conversion CTA. The coral/amber/fresh/berry set
+   stays as functional status accents so real food photography carries the color. */
 :root {
-  --background: #ffffff; /* card/surface white — keep semantics for text-background */
-  --foreground: #16202b; /* navy ink */
-  --canvas: #eef1f5; /* page backdrop */
-  --muted: #8a97a4; /* secondary text */
-  --hairline: #e5e9ee; /* soft borders on the light canvas */
+  --background: #fffdf8; /* card/surface — warm off-white */
+  --foreground: #2b2016; /* dark-roast ink */
+  --canvas: #fbf6ec; /* page backdrop — cream */
+  --muted: #8a7a68; /* secondary text — warm taupe */
+  --hairline: #e8dfcf; /* soft borders on the cream canvas */
 
-  --accent: #2f5bff; /* electric-blue primary action */
-  --accent-soft: #eaefff; /* tinted accent background */
+  --accent: #e7b44c; /* light-gold primary action */
+  --accent-ink: #1c1410; /* text/icons drawn on top of gold */
+  --accent-soft: #f8ecd2; /* tinted gold background */
+  --terracotta: #b5502e; /* small all-caps eyebrow labels + accent text */
+  --surface-chip: #efe6d3; /* filled-chip tone, one step deeper than canvas */
   --coral: #ff6a3d; /* warm appetite accent */
   --coral-soft: #ffece5;
   --amber: #f5a623; /* highlight / warm caution */
@@ -30,7 +35,10 @@
   --color-hairline: var(--hairline);
 
   --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
+  --color-terracotta: var(--terracotta);
+  --color-surface-chip: var(--surface-chip);
   --color-coral: var(--coral);
   --color-coral-soft: var(--coral-soft);
   --color-amber: var(--amber);
@@ -40,7 +48,7 @@
   --color-berry: var(--berry);
   --color-berry-soft: var(--berry-soft);
 
-  --font-sans: var(--font-nunito);
+  --font-sans: var(--font-golos);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -49,27 +57,30 @@ html {
 }
 
 body {
-  /* Subtle warm-to-cool wash for depth without competing with the photos. */
+  /* Subtle golden-hour wash for depth without competing with the photos. */
   background:
-    radial-gradient(120% 60% at 100% 0%, rgba(255, 106, 61, 0.06), transparent 60%),
-    radial-gradient(120% 60% at 0% 0%, rgba(47, 91, 255, 0.06), transparent 55%),
+    radial-gradient(120% 60% at 100% 0%, rgba(231, 180, 76, 0.1), transparent 60%),
+    radial-gradient(120% 60% at 0% 0%, rgba(255, 106, 61, 0.05), transparent 55%),
     var(--canvas);
   background-attachment: fixed;
   color: var(--foreground);
-  font-family: var(--font-nunito), ui-rounded, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-golos), ui-rounded, "Segoe UI", system-ui, sans-serif;
 }
 
-/* Gradient primary action — adds depth to the electric-blue CTA. */
+/* Gradient primary action — gold with ink content. `color` here is unlayered CSS,
+   so it wins over Tailwind's layered text-* utilities: every existing
+   `btn-primary text-white` pairing renders ink automatically. */
 .btn-primary {
-  background-image: linear-gradient(135deg, #3d63ff 0%, #2647e6 100%);
-  box-shadow: 0 10px 24px -8px rgba(47, 91, 255, 0.55);
+  background-image: linear-gradient(135deg, #f2c463 0%, #dfa63a 100%);
+  box-shadow: 0 10px 24px -8px rgba(223, 166, 58, 0.5);
+  color: var(--accent-ink);
 }
 
-/* Layered soft shadow for cards (modern, subtle depth). */
+/* Layered soft shadow for cards (warm, subtle depth). */
 .shadow-soft {
   box-shadow:
-    0 1px 2px rgba(16, 32, 48, 0.04),
-    0 8px 24px -12px rgba(16, 32, 48, 0.14);
+    0 1px 2px rgba(43, 32, 22, 0.04),
+    0 8px 24px -12px rgba(43, 32, 22, 0.14);
 }
 
 /* Hide scrollbars on the horizontal category rail while keeping it scrollable. */
